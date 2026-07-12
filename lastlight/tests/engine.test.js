@@ -177,6 +177,45 @@ test("combat actions expose concise authored animation state", () => {
   assert.equal(player.animState, player.moving ? "run" : "idle");
 });
 
+test("Nova signature hits apply a mark that level-three Veilstep detonates", () => {
+  const sim = new Simulation({ players: [{ id: "nova", name: "Nova", specialist: "nova" }] }, { seed: "83420000000000000000000000000000" });
+  sim.level = 3;
+  const player = sim.players[0];
+  player.invuln = 0;
+  const enemy = sim.spawnEnemy("brute");
+  Object.assign(enemy, { x: 100, y: 0, hp: 1_000, maxHp: 1_000, speed: 0, hexed: 0 });
+
+  sim.fireSignature(player);
+  for (const projectile of sim.projectiles) Object.assign(projectile, { x: enemy.x, y: enemy.y, vx: 0, vy: 0 });
+  sim.updateProjectiles(.016);
+  assert.equal(enemy.hexed, 8);
+
+  const before = enemy.hp;
+  assert.equal(sim.cast(player.id, "e"), true);
+  assert.ok(enemy.hp < before, "Veilstep should detonate the signature mark at its level-three unlock");
+  assert.equal(enemy.hexed, 0);
+  assert.ok(player.damageBySource["ability:e"] > 0);
+});
+
+test("Vesper Blade Recall projectiles credit damage to the active ability", () => {
+  const sim = new Simulation({ players: [{ id: "vesper", name: "Vesper", specialist: "vesper" }] }, { seed: "83430000000000000000000000000000" });
+  sim.level = 3;
+  const player = sim.players[0];
+  player.invuln = 0;
+  sim.feathers.push({ id: "feather", owner: player.id, x: 100, y: 0, radius: 7, life: 15, color: "#fff" });
+
+  assert.equal(sim.cast(player.id, "e"), true);
+  assert.equal(sim.projectiles.length, 1);
+  assert.equal(sim.projectiles[0].sourceId, "ability:e");
+
+  const enemy = sim.spawnEnemy("brute");
+  Object.assign(enemy, { x: 50, y: 0, hp: 1_000, maxHp: 1_000, speed: 0 });
+  Object.assign(sim.projectiles[0], { x: enemy.x, y: enemy.y, vx: 0, vy: 0 });
+  sim.updateProjectiles(.016);
+  assert.ok(player.damageBySource["ability:e"] > 0);
+  assert.equal(player.damageBySource.signature, undefined);
+});
+
 test("area attacks damage supply caches", () => {
   const sim = new Simulation({ players: [{ id: "p1", name: "One", specialist: "fang" }] });
   const player = sim.players[0];

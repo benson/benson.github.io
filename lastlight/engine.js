@@ -1021,7 +1021,7 @@ export class Simulation {
     } else if (p.specialist === "vesper") {
       for (const feather of this.feathers.filter((f) => f.owner === p.id)) {
         const a = angleTo(feather, p), v = fromAngle(a, 950);
-        this.projectiles.push({ id: this.nextGameplayId("b"), owner: p.id, x: feather.x, y: feather.y, radius: 8, vx: v.x, vy: v.y, damage: (54 + this.level * 6) * this.playerStat(p, "damage"), life: 2, pierce: 30, color: spec.color, dead: false, hit: new Set(), dagger: true, age: 0 });
+        this.projectiles.push({ id: this.nextGameplayId("b"), owner: p.id, x: feather.x, y: feather.y, radius: 8, vx: v.x, vy: v.y, damage: (54 + this.level * 6) * this.playerStat(p, "damage"), life: 2, pierce: 30, color: spec.color, dead: false, hit: new Set(), dagger: true, sourceId: "ability:e", age: 0 });
         feather.dead = true;
       }
     }
@@ -1095,6 +1095,7 @@ export class Simulation {
         if (enemy.dead || bullet.dead || bullet.hit.has(enemy.id) || !circleHit(bullet, enemy)) continue;
         bullet.hit.add(enemy.id);
         this.damageEnemy(enemy, bullet.damage, bullet.owner, bullet.crit, bullet.sourceId || "signature");
+        if (bullet.hex) enemy.hexed = Math.max(enemy.hexed || 0, 8);
         if (bullet.tornado) enemy.stun = Math.max(enemy.stun, .25);
         if (bullet.explosion) this.blast(bullet.x, bullet.y, bullet.explosion, bullet.damage * .55, bullet.owner, bullet.color, true, "explosion", bullet.sourceId || "signature");
         if (bullet.pierce-- <= 0) bullet.dead = true;
