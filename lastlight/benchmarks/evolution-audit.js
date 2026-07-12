@@ -25,8 +25,8 @@ const EVOLUTION_CONTRACT_ENTRIES = Object.freeze([
 const INVARIANT_METRICS = Object.freeze({
   "signature:zuri": "pierce", "signature:echo": "lifetime", "signature:sola": "guard-return", "signature:bront": "repeat",
   "signature:fang": "predator-hook", "signature:gale": "flow-regeneration", "signature:rift": "kinetic-reserve", "signature:nova": "lifetime",
-  "signature:vesper": "pierce", "universal:uwu": "pierce", "universal:slicers": "orbit-speed", "universal:aura": "nonCosmeticDeltaCount",
-  "universal:mines": "nonCosmeticDeltaCount", "universal:crossbow": "pierce", "universal:boomerang": "nonCosmeticDeltaCount",
+  "signature:vesper": "pierce", "universal:uwu": "retarget", "universal:slicers": "orbit-speed", "universal:aura": "nonCosmeticDeltaCount",
+  "universal:mines": "nonCosmeticDeltaCount", "universal:crossbow": "pierce", "universal:boomerang": "phase-hits",
   "universal:rail": "nonCosmeticDeltaCount", "universal:glove": "projectile-streams", "universal:transit": "nonCosmeticDeltaCount",
   "universal:ice": "cadence", "universal:annihilator": "cadence", "universal:drone": "repair-rate",
 });
@@ -57,7 +57,7 @@ export const EVOLUTION_AUDIT_BUDGETS = Object.freeze({
 });
 
 const COMMON_KEYS = Object.freeze(["damage", "hits", "uniqueTargets", "activations", "activationRate", "projectiles", "effects", "tasks", "maxEntities"]);
-const CAPABILITY_KEYS = Object.freeze(["cadence", "pierce", "lifetime", "repeat", "flowRegeneration", "orbitSpeed", "projectileStreams", "repairRate", "pickupRange", "guardReturn", "predatorHook", "kineticReserve", "impactIdentity"]);
+const CAPABILITY_KEYS = Object.freeze(["cadence", "pierce", "lifetime", "repeat", "flowRegeneration", "orbitSpeed", "projectileStreams", "repairRate", "pickupRange", "guardReturn", "predatorHook", "kineticReserve", "retarget", "phaseHits", "movementReturnDamage", "impactIdentity"]);
 const ROOT_KEYS = Object.freeze(["schema", "schemaVersion", "contract", "versions", "definitions", "cases", "budgets", "limitations"]);
 const VERSION_KEYS = Object.freeze(["balanceVersion", "balanceHash", "evolutionContractHash", "tickRate"]);
 const CASE_KEYS = Object.freeze(["sourceKey", "scope", "passiveId", "capabilities", "status", "seed", "base", "evolved", "delta", "nonCosmeticDeltaCount", "invariant"]);
@@ -113,6 +113,7 @@ function instrument(sim, player, parts, expectedVariantId) {
   const trace = {
     activations: 0, projectiles: 0, effects: 0, tasks: 0, hits: 0, targets: new Set(),
     maxPierce: 0, maxLife: 0, projectilesByActivation: [], slicerAngles: [], seenEffects: new Set(), variantEmissions: 0,
+    retargets: 0, phaseHits: 0, maxReturnDamageBonus: 0,
   };
   let inActivation = false, activationProjectiles = 0, firstSlicer = false;
   const originalShoot = sim.shoot.bind(sim);
@@ -146,6 +147,15 @@ function instrument(sim, player, parts, expectedVariantId) {
     const [enemy, amount, owner, critical, source] = args;
     if (source === parts.sourceId) { trace.hits++; trace.targets.add(enemy.id); }
     return originalDamage(...args);
+  };
+  const originalWeaponProc = sim.pushWeaponEvolutionProc.bind(sim);
+  sim.pushWeaponEvolutionProc = (projectile, mechanicId, details = {}) => {
+    if (projectile.variantId === expectedVariantId && mechanicId === "needle-retarget") trace.retargets++;
+    if (projectile.variantId === expectedVariantId && mechanicId === "boomerang-return") {
+      trace.phaseHits++;
+      trace.maxReturnDamageBonus = Math.max(trace.maxReturnDamageBonus, Number(details.damageMultiplier || 1) - 1);
+    }
+    return originalWeaponProc(projectile, mechanicId, details);
   };
   if (parts.scope === "signature") {
     const originalFire = sim.fireSignature.bind(sim);
@@ -183,7 +193,7 @@ function orbitSpeed(samples) {
 
 function auxiliaryCapabilities(def, evolved) {
   const { sim, player, parts } = configureVariant(def, evolved);
-  let cadence = 0, flowRegeneration = 0, repairRate = 0, pickupRange = 0, kineticReserve = 0, ticks = 0;
+  let cadence = 0, flowRegeneration = 0, repairRate = 0, pickupRange = 0, kineticReserve = 0, movementReturnDamage = 0, ticks = 0;
   if (def.capabilities.includes("cadence")) {
     const timerKey = parts.scope === "signature" ? "signature" : parts.id;
     player.weaponTimers[timerKey] = 0;
@@ -235,7 +245,18 @@ function auxiliaryCapabilities(def, evolved) {
     }
     kineticReserve = Math.max(...scales) - Math.min(...scales);
   }
-  return { cadence: round(cadence), flowRegeneration: round(flowRegeneration), repairRate: round(repairRate), pickupRange: round(pickupRange), kineticReserve: round(kineticReserve), ticks };
+  if (def.capabilities.includes("movement-return-damage") && evolved) {
+    sim.fireCommonWeapon(player, parts.id, player.weapons[parts.id]);
+    const projectile = sim.projectiles.find(({ variantId }) => variantId === `${def.sourceKey}:evolved`);
+    if (projectile) {
+      sim.movePlayer(player, BALANCE_CONFIG.weapons.universal.boomerang.evolvedReturnTravelForMaxBonus, 0);
+      projectile.age = BALANCE_CONFIG.weapons.universal.boomerang.returnAfter + EVOLUTION_AUDIT_STEP;
+      projectile.x = -900; projectile.y = 0;
+      sim.updateProjectiles(0);
+      movementReturnDamage = Math.max(0, Number(projectile.boomerangReturnDamageMultiplier || 1) - 1);
+    }
+  }
+  return { cadence: round(cadence), flowRegeneration: round(flowRegeneration), repairRate: round(repairRate), pickupRange: round(pickupRange), kineticReserve: round(kineticReserve), movementReturnDamage: round(movementReturnDamage), ticks };
 }
 
 function runVariant(def, evolved) {
@@ -267,6 +288,9 @@ function runVariant(def, evolved) {
     guardReturn: round(Math.max(0, ...procEvents.filter(({ mechanicId }) => mechanicId === "guard-return").map(({ shieldGranted }) => Number(shieldGranted || 0)))),
     predatorHook: round(Math.max(0, ...procEvents.filter(({ mechanicId, affected }) => mechanicId === "predator-hook" && affected > 0).map(({ pullDistance }) => Number(pullDistance || 0)))),
     kineticReserve: auxiliary.kineticReserve,
+    retarget: trace.retargets,
+    phaseHits: trace.phaseHits,
+    movementReturnDamage: Math.max(auxiliary.movementReturnDamage, round(trace.maxReturnDamageBonus)),
     impactIdentity: trace.variantEmissions + trace.effects,
   };
   return {
