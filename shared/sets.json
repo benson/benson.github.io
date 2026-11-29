@@ -3283,8 +3283,8 @@
     "extraSheetLabel": null
   },
   {
-    "code": "4ed",
-    "name": "Fourth Edition",
+    "code": "4bb",
+    "name": "Fourth Edition Foreign Black Border",
     "released": "1995-04-01",
     "boosterTypes": [
       "play"
@@ -3299,8 +3299,8 @@
     "extraSheetLabel": null
   },
   {
-    "code": "4bb",
-    "name": "Fourth Edition Foreign Black Border",
+    "code": "4ed",
+    "name": "Fourth Edition",
     "released": "1995-04-01",
     "boosterTypes": [
       "play"
