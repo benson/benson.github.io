@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>abs — bensonperry.com</title>
+  <meta name="description" content="30s on, 5s transition looping ab circuit timer with animated exercise demos." />
+  <meta name="theme-color" content="#0e0f11" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="abs" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="stylesheet" href="style.css?v=1" />
+</head>
+<body>
+  <div class="app" data-phase="idle">
+    <header class="topbar">
+      <div class="topbar-left">
+        <a class="back-link" href="/">← bensonperry.com</a>
+        <div class="title-row">
+          <h1>abs</h1>
+          <span class="round-pill" id="round-pill">round 1</span>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <button class="icon-btn" id="sound-btn" type="button" aria-label="Toggle sound" aria-pressed="true" title="Sound on (M)">
+          <svg class="icon-sound-on" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M11 5L6 9H2v6h4l5 4V5z"></path>
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+            <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+          </svg>
+          <svg class="icon-sound-off" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M11 5L6 9H2v6h4l5 4V5z"></path>
+            <line x1="23" y1="9" x2="17" y2="15"></line>
+            <line x1="17" y1="9" x2="23" y2="15"></line>
+          </svg>
+        </button>
+        <button class="icon-btn" id="settings-btn" type="button" aria-label="Timer settings" aria-expanded="false" aria-controls="settings-panel" title="Timer settings">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="4" y1="7" x2="20" y2="7"></line>
+            <circle cx="9" cy="7" r="2.2" fill="var(--surface)"></circle>
+            <line x1="4" y1="17" x2="20" y2="17"></line>
+            <circle cx="15" cy="17" r="2.2" fill="var(--surface)"></circle>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <section class="settings-panel" id="settings-panel" hidden>
+      <div class="settings-row">
+        <label for="work-input">work (sec)</label>
+        <div class="stepper">
+          <button type="button" class="step-btn" data-adjust="work" data-delta="-5" aria-label="Decrease work seconds">−</button>
+          <input id="work-input" type="number" min="5" max="180" step="5" value="30" inputmode="numeric" />
+          <button type="button" class="step-btn" data-adjust="work" data-delta="5" aria-label="Increase work seconds">+</button>
+        </div>
+      </div>
+      <div class="settings-row">
+        <label for="rest-input">rest between (sec)</label>
+        <div class="stepper">
+          <button type="button" class="step-btn" data-adjust="rest" data-delta="-1" aria-label="Decrease rest seconds">−</button>
+          <input id="rest-input" type="number" min="0" max="60" step="1" value="5" inputmode="numeric" />
+          <button type="button" class="step-btn" data-adjust="rest" data-delta="1" aria-label="Increase rest seconds">+</button>
+        </div>
+      </div>
+      <div class="settings-footer">
+        <span class="settings-hint">saves automatically · loops continuously</span>
+        <button type="button" class="text-btn" id="defaults-btn">reset 30s / 5s</button>
+      </div>
+    </section>
+
+    <main class="stage-card" aria-live="polite">
+      <div class="stage-meta">
+        <span class="phase-badge" id="phase-badge">ready</span>
+        <span class="step-counter" id="step-counter">1 / 11</span>
+      </div>
+
+      <div class="exercise-head">
+        <h2 class="exercise-name" id="exercise-name">reverse plank</h2>
+        <span class="side-badge" id="side-badge" hidden>left</span>
+      </div>
+      <p class="exercise-cue" id="exercise-cue">hands under shoulders, lift hips into a straight line</p>
+
+      <div class="demo-frame" id="demo-frame" aria-hidden="true">
+        <svg id="demo-svg" viewBox="0 0 360 200" width="360" height="200" role="img" aria-label="Exercise demonstration"></svg>
+      </div>
+
+      <div class="timer-block">
+        <div class="timer-readout" id="timer-readout">30</div>
+        <div class="progress-track" aria-hidden="true">
+          <div class="progress-fill" id="progress-fill"></div>
+        </div>
+        <div class="up-next" id="up-next">
+          <span class="up-next-label">next</span>
+          <span class="up-next-name" id="up-next-name">hip dips</span>
+        </div>
+      </div>
+
+      <div class="controls">
+        <button class="ctrl-btn" id="prev-btn" type="button" aria-label="Previous exercise" title="Previous (←)">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polygon points="19 20 9 12 19 4 19 20"></polygon>
+            <line x1="5" y1="19" x2="5" y2="5"></line>
+          </svg>
+        </button>
+
+        <button class="primary-btn" id="toggle-btn" type="button">
+          <span id="toggle-label">start</span>
+        </button>
+
+        <button class="ctrl-btn" id="next-btn" type="button" aria-label="Next exercise" title="Next (→)">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polygon points="5 4 15 12 5 20 5 4"></polygon>
+            <line x1="19" y1="5" x2="19" y2="19"></line>
+          </svg>
+        </button>
+      </div>
+
+      <div class="sub-controls">
+        <span class="elapsed-stat" id="elapsed-stat">total 0:00</span>
+        <button class="text-btn" id="reset-btn" type="button">reset</button>
+      </div>
+    </main>
+
+    <section class="circuit-section" aria-label="Workout circuit">
+      <div class="circuit-head">
+        <h3>circuit · 11 intervals</h3>
+        <span class="circuit-meta" id="circuit-meta">6m 25s / round · loops forever</span>
+      </div>
+      <ol class="circuit-list" id="circuit-list"></ol>
+    </section>
+
+    <footer class="foot-hint">
+      <span><kbd>space</kbd> start/pause · <kbd>←</kbd><kbd>→</kbd> skip · <kbd>m</kbd> sound · <kbd>r</kbd> reset</span>
+    </footer>
+  </div>
+
+  <script type="module" src="app.js?v=1"></script>
+</body>
+</html>
