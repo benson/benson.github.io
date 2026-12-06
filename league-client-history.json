@@ -1,7 +1,21 @@
 {
   "schemaVersion": 1,
-  "capturedAt": "2026-12-05T21:57:07.528Z",
+  "capturedAt": "2026-12-06T01:31:28.479Z",
   "games": [
+    {
+      "gameId": "5692825127",
+      "startedAt": 1796519647864,
+      "queueId": 2400,
+      "gameMode": "KIWI",
+      "queue": "aram mayhem",
+      "champion": "Shen",
+      "win": true,
+      "kills": 6,
+      "deaths": 10,
+      "assists": 22,
+      "damage": 22849,
+      "minutes": 16
+    },
     {
       "gameId": "5692616016",
       "startedAt": 1796500033796,
@@ -1386,20 +1400,6 @@
       "deaths": 12,
       "assists": 23,
       "damage": 37038,
-      "minutes": 22
-    },
-    {
-      "gameId": "5674829265",
-      "startedAt": 1794008561990,
-      "queueId": 2400,
-      "gameMode": "KIWI",
-      "queue": "aram mayhem",
-      "champion": "Caitlyn",
-      "win": false,
-      "kills": 22,
-      "deaths": 12,
-      "assists": 6,
-      "damage": 59619,
       "minutes": 22
     }
   ]
