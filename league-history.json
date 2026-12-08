@@ -1,5 +1,5 @@
 {
-  "blurb": "played 23 aram mayhem games in the last week, went 11-12",
+  "blurb": "played 22 aram mayhem games in the last week, went 11-11",
   "recent": [
     {
       "gameId": "5693400527",
@@ -72,6 +72,6 @@
       "minutes": 17
     }
   ],
-  "ddragonVersion": "16.23.1",
+  "ddragonVersion": "16.24.1",
   "date": "2026-12-08"
 }
