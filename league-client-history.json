@@ -1,7 +1,21 @@
 {
   "schemaVersion": 1,
-  "capturedAt": "2026-12-06T20:33:32.401Z",
+  "capturedAt": "2026-12-09T23:09:24.744Z",
   "games": [
+    {
+      "gameId": "5693421245",
+      "startedAt": 1796589592678,
+      "queueId": 2400,
+      "gameMode": "KIWI",
+      "queue": "aram mayhem",
+      "champion": "Xayah",
+      "win": true,
+      "kills": 21,
+      "deaths": 19,
+      "assists": 47,
+      "damage": 94304,
+      "minutes": 24
+    },
     {
       "gameId": "5693400527",
       "startedAt": 1796588116338,
@@ -1386,20 +1400,6 @@
       "deaths": 11,
       "assists": 32,
       "damage": 73680,
-      "minutes": 17
-    },
-    {
-      "gameId": "5675618401",
-      "startedAt": 1794103726586,
-      "queueId": 2400,
-      "gameMode": "KIWI",
-      "queue": "aram mayhem",
-      "champion": "TahmKench",
-      "win": false,
-      "kills": 12,
-      "deaths": 9,
-      "assists": 21,
-      "damage": 44557,
       "minutes": 17
     }
   ]
