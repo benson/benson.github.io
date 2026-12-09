@@ -9,6 +9,7 @@ on:
   workflow_dispatch:
 
 permissions:
+  actions: read
   contents: read
   pages: write
   id-token: write
@@ -40,6 +41,20 @@ jobs:
         uses: actions/upload-pages-artifact@v4
         with:
           path: .
+
+      # deploy-pages looks the package up right after upload. GitHub's artifact
+      # list can lag by a few seconds, and then the deploy fails with
+      # "Found 0 artifact(s)". Wait until the package is listed.
+      - name: Wait for the site package to be listed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for i in $(seq 1 30); do
+            n=$(gh api "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/artifacts?name=github-pages" --jq '.total_count')
+            if [ "$n" -ge 1 ]; then echo "Listed after $i check(s)"; exit 0; fi
+            sleep 3
+          done
+          echo "::warning::Package still not listed after 90 seconds; trying the deploy anyway"
 
       - name: Deploy to GitHub Pages
         id: deployment
