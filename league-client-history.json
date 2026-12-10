@@ -1,7 +1,35 @@
 {
   "schemaVersion": 1,
-  "capturedAt": "2026-12-09T23:09:24.744Z",
+  "capturedAt": "2026-12-10T15:52:22.271Z",
   "games": [
+    {
+      "gameId": "5695983425",
+      "startedAt": 1796916819164,
+      "queueId": 2400,
+      "gameMode": "KIWI",
+      "queue": "aram mayhem",
+      "champion": "Ahri",
+      "win": false,
+      "kills": 18,
+      "deaths": 8,
+      "assists": 31,
+      "damage": 32795,
+      "minutes": 17
+    },
+    {
+      "gameId": "5695508265",
+      "startedAt": 1796857882363,
+      "queueId": 2400,
+      "gameMode": "KIWI",
+      "queue": "aram mayhem",
+      "champion": "Brand",
+      "win": false,
+      "kills": 7,
+      "deaths": 21,
+      "assists": 26,
+      "damage": 44762,
+      "minutes": 25
+    },
     {
       "gameId": "5693421245",
       "startedAt": 1796589592678,
@@ -1373,34 +1401,6 @@
       "assists": 3,
       "damage": 2088,
       "minutes": 2
-    },
-    {
-      "gameId": "5676230144",
-      "startedAt": 1794181846370,
-      "queueId": 2400,
-      "gameMode": "KIWI",
-      "queue": "aram mayhem",
-      "champion": "Nidalee",
-      "win": true,
-      "kills": 12,
-      "deaths": 4,
-      "assists": 36,
-      "damage": 24837,
-      "minutes": 14
-    },
-    {
-      "gameId": "5675631652",
-      "startedAt": 1794104829670,
-      "queueId": 2400,
-      "gameMode": "KIWI",
-      "queue": "aram mayhem",
-      "champion": "Nunu",
-      "win": true,
-      "kills": 20,
-      "deaths": 11,
-      "assists": 32,
-      "damage": 73680,
-      "minutes": 17
     }
   ]
 }
