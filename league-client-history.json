@@ -1,7 +1,21 @@
 {
   "schemaVersion": 1,
-  "capturedAt": "2026-12-10T15:52:22.271Z",
+  "capturedAt": "2026-12-10T19:05:14.853Z",
   "games": [
+    {
+      "gameId": "5696039641",
+      "startedAt": 1796928500052,
+      "queueId": 2400,
+      "gameMode": "KIWI",
+      "queue": "aram mayhem",
+      "champion": "XinZhao",
+      "win": false,
+      "kills": 12,
+      "deaths": 13,
+      "assists": 20,
+      "damage": 32578,
+      "minutes": 16
+    },
     {
       "gameId": "5695983425",
       "startedAt": 1796916819164,
@@ -1387,20 +1401,6 @@
       "assists": 26,
       "damage": 24208,
       "minutes": 15
-    },
-    {
-      "gameId": "5676250284",
-      "startedAt": 1794184304846,
-      "queueId": 2400,
-      "gameMode": "KIWI",
-      "queue": "aram mayhem",
-      "champion": "TwistedFate",
-      "win": true,
-      "kills": 0,
-      "deaths": 0,
-      "assists": 3,
-      "damage": 2088,
-      "minutes": 2
     }
   ]
 }
