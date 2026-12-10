@@ -1,6 +1,34 @@
 {
-  "blurb": "played 18 aram mayhem games in the last week, went 8-10",
+  "blurb": "played 20 aram mayhem games in the last week, went 8-12",
   "recent": [
+    {
+      "gameId": "5695983425",
+      "startedAt": 1796916819164,
+      "queueId": 2400,
+      "gameMode": "KIWI",
+      "queue": "aram mayhem",
+      "champion": "Ahri",
+      "win": false,
+      "kills": 18,
+      "deaths": 8,
+      "assists": 31,
+      "damage": 32795,
+      "minutes": 17
+    },
+    {
+      "gameId": "5695508265",
+      "startedAt": 1796857882363,
+      "queueId": 2400,
+      "gameMode": "KIWI",
+      "queue": "aram mayhem",
+      "champion": "Brand",
+      "win": false,
+      "kills": 7,
+      "deaths": 21,
+      "assists": 26,
+      "damage": 44762,
+      "minutes": 25
+    },
     {
       "gameId": "5693421245",
       "startedAt": 1796589592678,
@@ -42,34 +70,6 @@
       "assists": 20,
       "damage": 28461,
       "minutes": 17
-    },
-    {
-      "gameId": "5692844038",
-      "startedAt": 1796521041684,
-      "queueId": 2400,
-      "gameMode": "KIWI",
-      "queue": "aram mayhem",
-      "champion": "Tristana",
-      "win": true,
-      "kills": 21,
-      "deaths": 22,
-      "assists": 26,
-      "damage": 71670,
-      "minutes": 27
-    },
-    {
-      "gameId": "5692825127",
-      "startedAt": 1796519647864,
-      "queueId": 2400,
-      "gameMode": "KIWI",
-      "queue": "aram mayhem",
-      "champion": "Shen",
-      "win": true,
-      "kills": 6,
-      "deaths": 10,
-      "assists": 22,
-      "damage": 22849,
-      "minutes": 16
     }
   ],
   "ddragonVersion": "16.24.1",
