@@ -1,6 +1,20 @@
 {
-  "blurb": "played 10 aram mayhem games in the last week, went 5-5",
+  "blurb": "played 9 aram mayhem games in the last week, went 6-3",
   "recent": [
+    {
+      "gameId": "5696058853",
+      "startedAt": 1796930454051,
+      "queueId": 2400,
+      "gameMode": "KIWI",
+      "queue": "aram mayhem",
+      "champion": "Trundle",
+      "win": true,
+      "kills": 5,
+      "deaths": 11,
+      "assists": 27,
+      "damage": 23112,
+      "minutes": 19
+    },
     {
       "gameId": "5696039641",
       "startedAt": 1796928500052,
@@ -56,20 +70,6 @@
       "assists": 47,
       "damage": 94304,
       "minutes": 24
-    },
-    {
-      "gameId": "5693400527",
-      "startedAt": 1796588116338,
-      "queueId": 2400,
-      "gameMode": "KIWI",
-      "queue": "aram mayhem",
-      "champion": "Veigar",
-      "win": true,
-      "kills": 6,
-      "deaths": 8,
-      "assists": 38,
-      "damage": 51904,
-      "minutes": 18
     }
   ],
   "ddragonVersion": "16.24.1",
