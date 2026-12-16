@@ -18,6 +18,7 @@ summary{cursor:pointer;color:#edf2e8}
 details ol{padding-left:20px;color:#c0c6bd;font-size:14px;line-height:1.55}
 details code{font:12px ui-monospace,monospace;word-break:break-all;color:#edf2e8}
 details button{height:40px;font-size:14px;margin:4px 0 8px}
+details a{color:#edf2e8}
 .quiet{background:none;color:#c0c6bd;border-color:#4a524a;font-weight:450;height:42px;font-size:14px}
 </style>
 <main>
@@ -34,12 +35,7 @@ details button{height:40px;font-size:14px;margin:4px 0 8px}
 <summary>show battery on the viewer (iphone)</summary>
 <p>safari can't read the battery, so a shortcut sends it. this token can publish to this camera, so keep it private.</p>
 <ol>
-<li>shortcuts → shortcuts → + → name it "camera battery". add <b>get battery level</b>, then <b>is charging</b> (if this iphone has it).</li>
-<li>add <b>get contents of url</b>: url <code>https://bensonperry.com/webcam/battery</code>, method POST, request body JSON with fields:<br>
-<b>camera</b> (text) <code id="battery-camera"></code><br>
-<b>token</b> (text) <code id="battery-token"></code><br>
-<b>level</b> (number) = battery level<br>
-<b>charging</b> (boolean) = is charging</li>
+<li>tap <b>copy token</b> below, then <a href="/webcam/camera-battery.shortcut" target="_blank" rel="noopener">add the camera battery shortcut</a> and tap add. when it asks, enter camera <code id="battery-camera"></code> and paste the token.<br><span class="token">token <code id="battery-token"></code></span></li>
 <li>shortcuts → automation → + : add <b>charger</b> (connected and disconnected), <b>battery level</b> (falls below 50% and 20%) and a few <b>time of day</b> automations, each running "camera battery". choose <b>run immediately</b>.</li>
 </ol>
 <button type="button" id="copy-token" class="quiet">copy token</button>

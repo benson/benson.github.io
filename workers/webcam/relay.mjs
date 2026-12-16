@@ -1,6 +1,7 @@
 import {DurableObject} from 'cloudflare:workers';
 import pair from './pair.html';
 import html from './index.html';
+import batteryShortcut from './camera-battery.shortcut';
 
 const headers = {
   'Cache-Control':'private, no-store',
@@ -68,6 +69,11 @@ export default {
     if (url.origin !== 'https://bensonperry.com') return new Response(null,{status:404});
     if (url.pathname==='/webcam/cameras') return cameras(req,env,url);
     if (url.pathname==='/webcam/battery') return battery(req,env);
+    // Signed iOS Shortcut that posts battery reports. It holds no secret:
+    // the camera id and token are asked for when it's added.
+    if (url.pathname==='/webcam/camera-battery.shortcut' && ['GET','HEAD'].includes(req.method))
+      return new Response(req.method==='HEAD'?null:batteryShortcut,{headers:{'Cache-Control':'no-cache','X-Content-Type-Options':'nosniff',
+        'Content-Type':'application/octet-stream','Content-Disposition':'attachment; filename="camera battery.shortcut"'}});
     if ((!cam && !['/webcam','/webcam/','/webcam/iphone','/webcam/pair'].includes(url.pathname)) || !['GET','HEAD'].includes(req.method))
       return new Response(null,{status:404});
     if (req.headers.get('Upgrade')?.toLowerCase() !== 'websocket') {
