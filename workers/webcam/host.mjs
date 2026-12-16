@@ -26,8 +26,8 @@ function start(){
   if(camera) return;
   log('Authenticated viewer - camera starting');
   const child=camera=spawn(join(dir,'ffmpeg.exe'),[
-    '-nostdin','-hide_banner','-loglevel','error','-f','dshow','-i','video='+device,
-    '-an','-vf','fps=6,scale=960:-2','-c:v','mjpeg','-q:v','5','-f','image2pipe','pipe:1'
+    '-nostdin','-hide_banner','-loglevel','error','-f','dshow','-video_size','1280x720','-framerate','30','-rtbufsize','16M','-i','video='+device,
+    '-an','-vf','fps=20,scale=800:-2:flags=fast_bilinear','-c:v','mjpeg','-threads','2','-pix_fmt','yuvj420p','-q:v','7','-flush_packets','1','-f','image2pipe','pipe:1'
   ],{windowsHide:true,stdio:['ignore','pipe','inherit']});
   let bytes=Buffer.alloc(0);
   child.stdout.on('data',chunk=>{
@@ -37,7 +37,7 @@ function start(){
     while((end=bytes.indexOf(Buffer.from([255,217])))!==-1){
       const jpeg=bytes.subarray(0,end+2);
       bytes=bytes.subarray(end+2);
-      if(Date.now()>=expires || socket.readyState!==1 || socket.bufferedAmount>250000) continue;
+      if(Date.now()>=expires || socket.readyState!==1 || socket.bufferedAmount>90000) continue;
       const iv=randomBytes(12);
       const cipher=createCipheriv('aes-256-gcm',videoKey,iv);
       socket.send(Buffer.concat([iv,cipher.update(jpeg),cipher.final(),cipher.getAuthTag()]));

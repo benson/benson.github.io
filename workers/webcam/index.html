@@ -7,8 +7,8 @@
 <style nonce="NONCE">
 *{box-sizing:border-box}
 body{margin:0;background:#f7f7f4;color:#20211f;font:16px system-ui,sans-serif;display:grid;place-items:center;min-height:100svh;padding:24px}
-main{width:min(100%,350px)}
-main.open{width:min(100%,1050px)}
+main{width:min(100%,350px);min-width:0}
+main.open{width:min(100%,1500px)}
 header,footer{display:flex;align-items:center;justify-content:space-between;gap:10px}
 header{margin-bottom:28px}
 h1{font-size:26px;letter-spacing:-1px;font-weight:580;margin:0}
@@ -21,20 +21,29 @@ button:hover{background:#394234}
 button:disabled{opacity:.6}
 :focus-visible{outline:3px solid #699768;outline-offset:3px}
 p{font-size:14px;color:#953a24;margin:12px 0 0;min-height:20px}
-#screen{background:#151714;border-radius:14px;overflow:hidden;aspect-ratio:16/9;max-height:74svh;margin:auto;display:grid;grid-template: minmax(0,1fr) / minmax(0,1fr);place-items:center;color:#dadfd6;font-size:14px}
-img{min-width:0;min-height:0;width:100%;height:100%;max-height:74svh;object-fit:contain}
-footer{margin-top:18px}
-@media (orientation:portrait){
-  #screen.portrait{aspect-ratio:9/16;max-height:62svh}
-}
+.cameras{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+figure{margin:0;min-width:0}
+figcaption{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;font-weight:550}
+.state{font-size:13px;font-weight:450;color:#63665f;display:flex;align-items:center;gap:7px}
+.state:before{content:'';width:8px;height:8px;border-radius:50%;background:#90928d}
+.state.live:before{background:#318345}
+.screen{background:#151714;border-radius:14px;overflow:hidden;aspect-ratio:16/9;max-height:68svh;display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);place-items:center;color:#dadfd6;font-size:14px}
+canvas{width:100%;height:100%;object-fit:contain;min-width:0;min-height:0}
+footer{justify-content:flex-end;margin-top:20px}
 footer button{width:auto;font-size:14px;height:42px}
-#status{display:flex;align-items:center;gap:8px}
-#status:before{content:'';width:8px;height:8px;border-radius:50%;background:#90928d}
-#status.live:before{background:#318345}
-nav{display:flex;gap:4px;padding:4px;border-radius:13px;background:#e8e9e4;margin-bottom:16px}
-nav button{height:40px;background:transparent;color:#50544b;font-size:15px}
-nav button:hover{background:#dadcd6}
-nav button[aria-pressed=true]{background:white;color:#1d201b;box-shadow:0 1px 3px #15171415}
+@media(max-width:760px) and (orientation:portrait),(max-aspect-ratio:4/5){
+ body{padding:16px}
+ .cameras{grid-template-columns:1fr;gap:16px}
+ .screen{max-height:calc(50svh - 114px);width:100%}
+ header{margin-bottom:16px}
+ footer{margin-top:14px}
+}
+@media(orientation:landscape) and (max-height:550px){
+ body{padding:10px 16px}
+ header,figcaption{margin-bottom:6px}
+ .screen{max-height:calc(100svh - 145px)}
+ footer{margin-top:8px}
+}
 </style>
 <main id="app">
 <header><h1>webcam</h1>
@@ -47,87 +56,126 @@ nav button[aria-pressed=true]{background:white;color:#1d201b;box-shadow:0 1px 3p
 <p id="error" role="alert"></p>
 </form>
 <section id="viewer" hidden>
-<nav aria-label="camera"><button id="pc" aria-pressed="true">pc</button><button id="phone" aria-pressed="false">iphone</button></nav>
-<div id="screen"><span id="notice">connecting…</span><img id="feed" hidden alt="live camera view"></div>
-<footer><span id="status" role="status">connecting</span><button id="leave">sign out</button></footer>
+<div class="cameras">
+<figure>
+<figcaption>pc<span id="pc-state" class="state" role="status">connecting</span></figcaption>
+<div class="screen"><span id="pc-notice">connecting?</span><canvas id="pc-feed" hidden aria-label="pc live view"></canvas></div>
+</figure>
+<figure>
+<figcaption>iphone<span id="iphone-state" class="state" role="status">connecting</span></figcaption>
+<div class="screen"><span id="iphone-notice">connecting?</span><canvas id="iphone-feed" hidden aria-label="iphone live view"></canvas></div>
+</figure>
+</div>
+<footer><button id="leave">sign out</button></footer>
 </section>
 </main>
 <script nonce="NONCE">
 const $=id=>document.getElementById(id);
 const enc=new TextEncoder();
 const hex=buf=>Array.from(new Uint8Array(buf),b=>b.toString(16).padStart(2,'0')).join('');
-let socket,frame,timer,access,attempt=0;
-function clearView(message){
-  clearTimeout(timer); $('screen').className='';
-  $('feed').hidden=true; $('feed').removeAttribute('src');
-  if(frame) URL.revokeObjectURL(frame);
-  frame=null; $('notice').hidden=false; $('notice').textContent=message;
-  $('status').className=''; $('status').textContent='camera offline';
-}
+let session;
 function out(message=''){
-  attempt++; access=null; const ws=socket; socket=null; ws?.close();
-  clearView(''); $('key').value=''; $('viewer').hidden=true;
+  const old=session;
+  session=null;
+  old?.stops.forEach(fn=>fn());
+  $('key').value=''; $('viewer').hidden=true;
   $('app').className=''; $('login').hidden=false; $('submit').disabled=false;
   $('error').textContent=message;
 }
-$('feed').onload=()=>{ $('screen').className=$('feed').naturalHeight>$('feed').naturalWidth?'portrait':'' };
 $('leave').onclick=()=>out();
 window.addEventListener('pagehide',()=>out());
-document.addEventListener('visibilitychange',()=>{if(document.hidden && access) out()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden && session)out()});
 $('login').onsubmit=async e=>{
   e.preventDefault();
+  if(session)return;
   const secret=$('key').value.trim();
   if(!/^[A-Za-z0-9_-]{24}$/.test(secret)){ $('error').textContent='check your access key';return; }
   $('submit').disabled=true; $('error').textContent='';
-  access=secret;
-  await watch(false);
+  const current=session={stops:[],signedIn:false,failed:0};
+  try{
+    const ticket=hex(await hash('view:'+secret));
+    const phoneKey=hex(await hash('iphone:'+secret)).slice(0,32);
+    await Promise.all([watch(current,'pc',secret,ticket),watch(current,'iphone',phoneKey,ticket)]);
+  }catch{if(session===current)out('could not start camera viewer')}
 };
-$('pc').onclick=()=>watch(false);
-$('phone').onclick=()=>watch(true);
-async function watch(phone){
-  if(!access)return;
-  const run=++attempt;
-  const old=socket; socket=null;old?.close();clearView('connecting\u2026');
-  $('pc').setAttribute('aria-pressed',String(!phone));
-  $('phone').setAttribute('aria-pressed',String(phone));
-  const hash=value=>crypto.subtle.digest('SHA-256',enc.encode(value));
-  const ticket=hex(await hash('view:'+access));
-  const secret=phone?hex(await hash('iphone:'+access)).slice(0,32):access;
+const hash=value=>crypto.subtle.digest('SHA-256',enc.encode(value));
+async function watch(current,name,secret,ticket){
+  const canvas=$(name+'-feed'),notice=$(name+'-notice'),status=$(name+'-state');
+  const ctx=canvas.getContext('2d',{alpha:false});
   const derive=label=>hash(label+secret);
   const proof=await crypto.subtle.importKey('raw',await derive('proof:'),{name:'HMAC',hash:'SHA-256'},false,['sign']);
   const video=await crypto.subtle.importKey('raw',await derive('video:'),'AES-GCM',false,['decrypt']);
-  if(run!==attempt) return;
-  const ws=socket=new WebSocket('wss://bensonperry.com/webcam'+(phone?'/iphone':''),['room','view-'+ticket]);
-  ws.binaryType='arraybuffer';
-  let opened=false;
-  ws.onopen=()=>{
-    if(ws!==socket){ws.close();return}
-    opened=true; $('key').value=''; $('app').className='open';
-    $('login').hidden=true; $('viewer').hidden=false;
-    timer=setTimeout(()=>clearView('waiting for camera'),10000);
-    $('notice').textContent='connecting…'; $('status').textContent='connecting';
-  };
-  ws.onclose=()=>{if(socket===ws)out(opened?'connection lost · sign in again':'check your key and connection')};
-  ws.onmessage=async({data})=>{
-    if(socket!==ws) return;
-    if(typeof data==='string'){
+  if(session!==current)return;
+  let socket,retry,timeout,pending,decoding=false,generation=0,failed=false;
+  function reset(message,state='offline'){
+    ++generation; pending=null;clearTimeout(timeout);
+    canvas.hidden=true;canvas.width=1;
+    notice.hidden=false;notice.textContent=message;
+    status.className='state';status.textContent=state;
+  }
+  current.stops.push(()=>{clearTimeout(retry);socket?.close();reset('')});
+  async function decode(){
+    if(decoding)return;
+    decoding=true;
+    try{
+      while(pending){
+        const data=pending,run=generation;
+        pending=null;
+        const jpeg=await crypto.subtle.decrypt({name:'AES-GCM',iv:data.slice(0,12)},video,data.slice(12));
+        if(run!==generation)continue;
+        const blob=new Blob([jpeg],{type:'image/jpeg'});
+        let image,url;
+        try{
+          if(window.createImageBitmap)image=await createImageBitmap(blob);
+          else{
+            image=new Image();image.src=url=URL.createObjectURL(blob);
+            await image.decode();
+          }
+          if(run!==generation)continue;
+          if(canvas.width!==image.width||canvas.height!==image.height){
+            canvas.width=image.width;canvas.height=image.height;
+          }
+          ctx.drawImage(image,0,0);
+          if(canvas.hidden){
+            canvas.hidden=false;notice.hidden=true;
+            status.className='state live';status.textContent='live';
+          }
+          clearTimeout(timeout);
+          timeout=setTimeout(()=>reset('waiting for video'),4000);
+        }finally{image?.close?.();if(url)URL.revokeObjectURL(url)}
+      }
+    }catch{if(session===current)reset('could not display video')}
+    finally{decoding=false}
+  }
+  function connect(){
+    if(session!==current)return;
+    reset('connecting?','connecting');
+    const ws=socket=new WebSocket('wss://bensonperry.com/webcam'+(name==='iphone'?'/iphone':''),['room','view-'+ticket]);
+    ws.binaryType='arraybuffer';
+    ws.onopen=()=>{
+      if(session!==current){ws.close();return}
+      current.signedIn=true;
+      $('key').value='';$('app').className='open';$('login').hidden=true;$('viewer').hidden=false;
+      timeout=setTimeout(()=>reset('waiting for '+name),10000);
+    };
+    ws.onclose=()=>{
+      if(session!==current)return;
+      if(!current.signedIn && !failed){failed=true;current.failed++}
+      if(!current.signedIn && current.failed===2)return out('check your key and connection');
+      reset('reconnecting?');
+      retry=setTimeout(connect,3000);
+    };
+    ws.onmessage=async({data})=>{
+      if(session!==current || ws!==socket)return;
+      if(typeof data!=='string'){pending=data;decode();return}
       if(data.startsWith('challenge:')){
         const sig=await crypto.subtle.sign('HMAC',proof,enc.encode(data.slice(10)));
         if(ws.readyState===1)ws.send('proof:'+hex(sig));
-      } else clearView(data==='busy'?'camera unavailable · sign in again':(phone?'waiting for iphone':'waiting for pc'));
-      return;
-    }
-    let jpeg;
-    try{jpeg=await crypto.subtle.decrypt({name:'AES-GCM',iv:data.slice(0,12)},video,data.slice(12))}
-    catch{return out('could not verify video')}
-    if(socket!==ws) return;
-    const old=frame;
-    frame=URL.createObjectURL(new Blob([jpeg],{type:'image/jpeg'}));
-    $('feed').src=frame; $('feed').hidden=false; $('notice').hidden=true;
-    $('status').className='live'; $('status').textContent='live';
-    if(old) URL.revokeObjectURL(old);
-    clearTimeout(timer); timer=setTimeout(()=>clearView('waiting for video'),4000);
-  };
-};
+      } else if(data==='busy'){reset('camera unavailable');ws.close()}
+      else if(data==='offline')reset('waiting for '+name);
+    };
+  }
+  connect();
+}
 </script>
 </html>

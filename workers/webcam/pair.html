@@ -58,7 +58,7 @@ $('start').onsubmit=async e=>{
   const run=++epoch;
   $('go').disabled=true;
   try{
-    stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:960},height:{ideal:540},frameRate:{ideal:10}}});
+    stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:960},height:{ideal:540},frameRate:{ideal:20,max:30}}});
     video.srcObject=stream;video.hidden=false;await video.play();
     if(run!==epoch)return stop('camera off');
     stream.getVideoTracks()[0].onended=()=>stop('camera interrupted · start again');
@@ -110,13 +110,15 @@ $('start').onsubmit=async e=>{
     }
     connect();
     async function frame(){
+      const started=performance.now();
       if(run!==epoch)return;
       const s=ws;
-      if(s && s.readyState===1 && until>Date.now() && !document.hidden && s.bufferedAmount<200000 && video.readyState>=2 && video.videoWidth){
-        const scale=Math.min(1,960/Math.max(video.videoWidth,video.videoHeight));
-        canvas.width=Math.round(video.videoWidth*scale);canvas.height=Math.round(video.videoHeight*scale);
+      if(s && s.readyState===1 && until>Date.now() && !document.hidden && s.bufferedAmount<100000 && video.readyState>=2 && video.videoWidth){
+        const scale=Math.min(1,720/Math.max(video.videoWidth,video.videoHeight));
+        const width=Math.round(video.videoWidth*scale),height=Math.round(video.videoHeight*scale);
+        if(canvas.width!==width || canvas.height!==height){canvas.width=width;canvas.height=height}
         ctx.drawImage(video,0,0,canvas.width,canvas.height);
-        const jpeg=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.73));
+        const jpeg=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.55));
         if(jpeg){
           const iv=crypto.getRandomValues(new Uint8Array(12));
           const cipher=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,await jpeg.arrayBuffer());
@@ -124,7 +126,7 @@ $('start').onsubmit=async e=>{
           if(ws===s && s.readyState===1 && until>Date.now() && !document.hidden)s.send(bytes);
         }
       }
-      setTimeout(()=>frame().catch(()=>stop('camera interrupted · start again')),180);
+      setTimeout(()=>frame().catch(()=>stop('camera interrupted · start again')),until>Date.now()?Math.max(0,1000/15-(performance.now()-started)):150);
     }
     await frame();
   }catch{stop('camera unavailable · allow camera access in safari and try again')}
