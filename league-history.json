@@ -1,6 +1,20 @@
 {
-  "blurb": "played 7 aram mayhem games in the last week, went 3-4",
+  "blurb": "played 8 aram mayhem games in the last week, went 4-4",
   "recent": [
+    {
+      "gameId": "5699533760",
+      "startedAt": 1797384769202,
+      "queueId": 2400,
+      "gameMode": "KIWI",
+      "queue": "aram mayhem",
+      "champion": "Vladimir",
+      "win": true,
+      "kills": 16,
+      "deaths": 16,
+      "assists": 34,
+      "damage": 56250,
+      "minutes": 21
+    },
     {
       "gameId": "5699504048",
       "startedAt": 1797382656385,
@@ -56,20 +70,6 @@
       "assists": 27,
       "damage": 23112,
       "minutes": 19
-    },
-    {
-      "gameId": "5696039641",
-      "startedAt": 1796928500052,
-      "queueId": 2400,
-      "gameMode": "KIWI",
-      "queue": "aram mayhem",
-      "champion": "XinZhao",
-      "win": false,
-      "kills": 12,
-      "deaths": 13,
-      "assists": 20,
-      "damage": 32578,
-      "minutes": 16
     }
   ],
   "ddragonVersion": "16.24.1",
