@@ -1,5 +1,6 @@
-import {spawn,execFileSync} from 'node:child_process';
+import {spawn,execFile,execFileSync} from 'node:child_process';
 import {createHash,createHmac,createCipheriv,randomBytes,timingSafeEqual} from 'node:crypto';
+import {readFileSync,writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 
 const dir=join(process.env.LOCALAPPDATA,'HomeCamera');
@@ -13,6 +14,31 @@ const url='wss://bensonperry.com/webcam';
 let camera, socket, challenge, lastFrame=0, expires=0, nextChallenge=0, lastPing=0, lastPong=0;
 const log=message=>console.log(new Date().toLocaleTimeString(), message);
 process.title='Home camera - close to disable';
+// Digital zoom: 100 is the camera's full wide view, 400 the tightest crop.
+// camzoom.exe sets it through Windows MediaCapture, which works while FFmpeg
+// streams. Calls run one at a time; rapid slider changes collapse to the latest.
+const zoomFile=join(dir,'zoom.txt');
+const clampZoom=value=>Math.min(400,Math.max(100,Math.round(Number(value))||100));
+let zoom=100, zoomWanted=null, zoomBusy=false;
+try{ zoom=clampZoom(readFileSync(zoomFile,'utf8').trim()); }catch{}
+function announceZoom(){ if(socket?.readyState===1) socket.send('zoom:'+zoom); }
+function setZoom(value){
+  zoomWanted=clampZoom(value);
+  if(zoomBusy) return;
+  const target=zoomWanted; zoomWanted=null; zoomBusy=true;
+  execFile(join(dir,'camzoom.exe'),[String(target)],{windowsHide:true,timeout:15000},(error,stdout)=>{
+    zoomBusy=false;
+    const applied=parseInt(stdout,10);
+    if(error || !(applied>=100 && applied<=400)) log('Zoom '+target+' failed'+(error?': '+(error.message.split('\n')[1]||error.message):''));
+    else {
+      if(applied!==zoom) log('Zoom '+applied);
+      zoom=applied;
+      try{ writeFileSync(zoomFile,String(zoom)); }catch{}
+    }
+    announceZoom();
+    if(zoomWanted!==null) setZoom(zoomWanted);
+  });
+}
 function stop(){
   expires=nextChallenge=0; challenge=null;
   if(camera) { camera.kill(); camera=null; log('Camera off'); }
@@ -30,6 +56,7 @@ function start(){
     '-nostdin','-hide_banner','-loglevel','error','-f','dshow','-video_size','1280x720','-framerate','30','-rtbufsize','16M','-i','video='+device,
     '-an','-vf','scale=800:-2:flags=fast_bilinear','-fps_mode','passthrough','-c:v','mjpeg','-threads','2','-pix_fmt','yuvj420p','-q:v','7','-flush_packets','1','-f','image2pipe','pipe:1'
   ],{windowsHide:true,stdio:['ignore','pipe','inherit']});
+  announceZoom(); setZoom(zoom);
   let bytes=Buffer.alloc(0);
   child.stdout.on('data',chunk=>{
     if(camera!==child) return;
@@ -68,6 +95,8 @@ function connect(){
     if(data==='pong') lastPong=Date.now();
     if(data==='hello') ask();
     if(data==='stop') stop();
+    // Only while a viewer has proved the key and the camera window is open.
+    if(typeof data==='string' && /^zoom:\d{3}$/.test(data) && expires>Date.now()) setZoom(data.slice(5));
     if(challenge && /^proof:[a-f0-9]{64}$/.test(data)){
       const expected=createHmac('sha256',derive('proof:')).update(challenge).digest();
       if(timingSafeEqual(expected,Buffer.from(data.slice(6),'hex'))){
@@ -98,4 +127,5 @@ setInterval(()=>{
 },500);
 process.on('exit',stop);
 console.log('Home camera | Razer Kiyo Pro | close this window to disable access');
+setZoom(zoom);
 connect();

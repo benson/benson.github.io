@@ -61,8 +61,8 @@ export class Room {
   webSocketMessage(s,data) {
     const host=this.ctx.getTags(s).includes('host');
     if(data==='ping') { s.send('pong'); return; }
-    if(host ? (typeof data==='string' ? !/^(busy|challenge:[0-9a-f]{32})$/.test(data) : data.byteLength>1000000)
-            : typeof data!=='string' || !/^proof:[0-9a-f]{64}$/.test(data)) {
+    if(host ? (typeof data==='string' ? !/^(busy|challenge:[0-9a-f]{32}|zoom:(1\d\d|[23]\d\d|400))$/.test(data) : data.byteLength>1000000)
+            : typeof data!=='string' || !/^(proof:[0-9a-f]{64}|zoom:(1\d\d|[23]\d\d|400))$/.test(data)) {
       s.close(1008,'invalid'); return;
     }
     for(const dest of this.sockets(host?'view':'host')) dest.send(data);
