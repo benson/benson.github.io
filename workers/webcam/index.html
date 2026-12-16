@@ -8,7 +8,7 @@
 *{box-sizing:border-box}
 body{margin:0;background:#f7f7f4;color:#20211f;font:16px system-ui,sans-serif;display:grid;place-items:center;min-height:100svh;padding:24px}
 main{width:min(100%,350px);min-width:0}
-main.open{width:min(100%,1500px)}
+main.open{width:min(100%,1500px);max-width:var(--limit,1500px)}
 header,footer{display:flex;align-items:center;justify-content:space-between;gap:10px}
 header{margin-bottom:28px}
 h1{font-size:26px;letter-spacing:-1px;font-weight:580;margin:0}
@@ -21,20 +21,23 @@ button:hover{background:#394234}
 button:disabled{opacity:.6}
 :focus-visible{outline:3px solid #699768;outline-offset:3px}
 p{font-size:14px;color:#953a24;margin:12px 0 0;min-height:20px}
-.cameras{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+.cameras{display:grid;grid-template-columns:var(--cols,1fr 1fr);gap:20px}
 figure{margin:0;min-width:0}
 figcaption{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;font-weight:550}
 .state{font-size:13px;font-weight:450;color:#63665f;display:flex;align-items:center;gap:7px}
 .state:before{content:'';width:8px;height:8px;border-radius:50%;background:#90928d}
 .state.live:before{background:#318345}
-.screen{background:#151714;border-radius:14px;overflow:hidden;aspect-ratio:16/9;max-height:68svh;display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);place-items:center;color:#dadfd6;font-size:14px}
+.screen{position:relative;width:100%;background:#151714;border-radius:14px;overflow:hidden;aspect-ratio:var(--aspect,16/9);max-height:68svh;display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);place-items:center;color:#dadfd6;font-size:14px}
 canvas{width:100%;height:100%;object-fit:contain;min-width:0;min-height:0}
 footer{justify-content:flex-end;margin-top:20px}
 footer button{width:auto;font-size:14px;height:42px}
 @media(max-width:760px) and (orientation:portrait),(max-aspect-ratio:4/5){
  body{padding:16px}
  .cameras{grid-template-columns:1fr;gap:16px}
+ main.open{max-width:none}
  .screen{max-height:calc(50svh - 114px);width:100%}
+ figure.vertical{width:min(100%,var(--portrait-width));justify-self:center}
+ figure.vertical .screen{max-height:none}
  header{margin-bottom:16px}
  footer{margin-top:14px}
 }
@@ -44,6 +47,15 @@ footer button{width:auto;font-size:14px;height:42px}
  .screen{max-height:calc(100svh - 145px)}
  footer{margin-top:8px}
 }
+.expand{position:absolute;right:10px;bottom:10px;width:44px;height:44px;padding:11px;border-radius:50%;background:#101210a6;color:white}
+.expand:hover{background:#101210e0}
+.expand svg{width:100%;height:100%}
+.screen:not(.full) .shrink,.full .grow{display:none}
+.screen.full{position:fixed;inset:0;z-index:10;background:#000;aspect-ratio:auto;width:100%;height:100%;max-height:none;border-radius:0}
+.full .expand{right:max(12px,env(safe-area-inset-right));bottom:max(12px,env(safe-area-inset-bottom))}
+body.zoom{overflow:hidden}
+canvas{cursor:zoom-in}
+.full canvas{cursor:zoom-out}
 </style>
 <main id="app">
 <header><h1>webcam</h1>
@@ -59,11 +71,21 @@ footer button{width:auto;font-size:14px;height:42px}
 <div class="cameras">
 <figure>
 <figcaption>pc<span id="pc-state" class="state" role="status">connecting</span></figcaption>
-<div class="screen"><span id="pc-notice">connecting?</span><canvas id="pc-feed" hidden aria-label="pc live view"></canvas></div>
+<div class="screen" id="pc-screen"><span id="pc-notice">connecting&hellip;</span><canvas id="pc-feed" hidden aria-label="pc live view"></canvas>
+<button type="button" class="expand" id="pc-expand" aria-label="fullscreen pc" title="fullscreen pc">
+<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+<path class="grow" d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/>
+<path class="shrink" d="M9 4v5H4m16 0h-5V4m0 16v-5h5M4 15h5v5"/>
+</svg></button></div>
 </figure>
 <figure>
 <figcaption>iphone<span id="iphone-state" class="state" role="status">connecting</span></figcaption>
-<div class="screen"><span id="iphone-notice">connecting?</span><canvas id="iphone-feed" hidden aria-label="iphone live view"></canvas></div>
+<div class="screen" id="iphone-screen"><span id="iphone-notice">connecting&hellip;</span><canvas id="iphone-feed" hidden aria-label="iphone live view"></canvas>
+<button type="button" class="expand" id="iphone-expand" aria-label="fullscreen iphone" title="fullscreen iphone">
+<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+<path class="grow" d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/>
+<path class="shrink" d="M9 4v5H4m16 0h-5V4m0 16v-5h5M4 15h5v5"/>
+</svg></button></div>
 </figure>
 </div>
 <footer><button id="leave">sign out</button></footer>
@@ -73,8 +95,52 @@ footer button{width:auto;font-size:14px;height:42px}
 const $=id=>document.getElementById(id);
 const enc=new TextEncoder();
 const hex=buf=>Array.from(new Uint8Array(buf),b=>b.toString(16).padStart(2,'0')).join('');
-let session;
+let session,expanded;
+const ratios={pc:16/9,iphone:16/9};
+function fit(name,width,height){
+  const screen=$(name+'-screen'),figure=screen.parentElement;
+  const ratio=ratios[name]=width/height;
+  screen.style.setProperty('--aspect',width+'/'+height);
+  figure.classList.toggle('vertical',ratio<1);
+  figure.style.setProperty('--portrait-width',(ratio*50)+'svh');
+  const style=$('app').style;
+  style.setProperty('--cols',ratios.pc+'fr '+ratios.iphone+'fr');
+  style.setProperty('--limit','calc('+((ratios.pc+ratios.iphone)*68)+'svh + 20px)');
+}
+function mark(name,on){
+  $(name+'-screen').classList.toggle('full',on);
+  document.body.classList.toggle('zoom',on);
+  const button=$(name+'-expand');
+  button.title=on?'exit fullscreen':'fullscreen '+name;
+  button.setAttribute('aria-label',button.title);
+  expanded=on?name:null;
+}
+function restore(){
+  if(!expanded)return;
+  const name=expanded;
+  mark(name,false);
+  if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});
+  $(name+'-expand').focus({preventScroll:true});
+}
+for(const name of ['pc','iphone']){
+  const screen=$(name+'-screen');
+  function toggle(){
+    if(expanded)return restore();
+    mark(name,true);
+    if(document.fullscreenEnabled && screen.requestFullscreen){
+      try{screen.requestFullscreen().catch(()=>{})}catch{}
+    }
+  }
+  $(name+'-expand').onclick=toggle;
+  $(name+'-feed').onclick=toggle;
+}
+document.addEventListener('fullscreenchange',()=>{
+  if(!document.fullscreenElement)restore();
+  else if(!expanded)document.exitFullscreen().catch(()=>{});
+});
+document.addEventListener('keydown',event=>{if(event.key==='Escape')restore()});
 function out(message=''){
+  restore();
   const old=session;
   session=null;
   old?.stops.forEach(fn=>fn());
@@ -134,6 +200,7 @@ async function watch(current,name,secret,ticket){
           if(run!==generation)continue;
           if(canvas.width!==image.width||canvas.height!==image.height){
             canvas.width=image.width;canvas.height=image.height;
+            fit(name,image.width,image.height);
           }
           ctx.drawImage(image,0,0);
           if(canvas.hidden){
@@ -149,7 +216,7 @@ async function watch(current,name,secret,ticket){
   }
   function connect(){
     if(session!==current)return;
-    reset('connecting?','connecting');
+    reset('connecting\u2026','connecting');
     const ws=socket=new WebSocket('wss://bensonperry.com/webcam'+(name==='iphone'?'/iphone':''),['room','view-'+ticket]);
     ws.binaryType='arraybuffer';
     ws.onopen=()=>{
@@ -162,7 +229,7 @@ async function watch(current,name,secret,ticket){
       if(session!==current)return;
       if(!current.signedIn && !failed){failed=true;current.failed++}
       if(!current.signedIn && current.failed===2)return out('check your key and connection');
-      reset('reconnecting?');
+      reset('reconnecting\u2026');
       retry=setTimeout(connect,3000);
     };
     ws.onmessage=async({data})=>{

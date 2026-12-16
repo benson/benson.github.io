@@ -10,7 +10,7 @@ if (!/^[A-Za-z0-9_-]{24}$/.test(secret)) throw Error('Missing local access key')
 const derive=label=>createHash('sha256').update(label+secret).digest();
 const videoKey=derive('video:');
 const url='wss://bensonperry.com/webcam';
-let camera, socket, challenge, expires=0, nextChallenge=0, lastPing=0, lastPong=0;
+let camera, socket, challenge, lastFrame=0, expires=0, nextChallenge=0, lastPing=0, lastPong=0;
 const log=message=>console.log(new Date().toLocaleTimeString(), message);
 process.title='Home camera - close to disable';
 function stop(){
@@ -25,6 +25,7 @@ function ask(){
 function start(){
   if(camera) return;
   log('Authenticated viewer - camera starting');
+  lastFrame=Date.now();
   const child=camera=spawn(join(dir,'ffmpeg.exe'),[
     '-nostdin','-hide_banner','-loglevel','error','-f','dshow','-video_size','1280x720','-framerate','30','-rtbufsize','16M','-i','video='+device,
     '-an','-vf','scale=800:-2:flags=fast_bilinear','-fps_mode','passthrough','-c:v','mjpeg','-threads','2','-pix_fmt','yuvj420p','-q:v','7','-flush_packets','1','-f','image2pipe','pipe:1'
@@ -35,6 +36,7 @@ function start(){
     bytes=Buffer.concat([bytes,chunk]);
     let end;
     while((end=bytes.indexOf(Buffer.from([255,217])))!==-1){
+      lastFrame=Date.now();
       const jpeg=bytes.subarray(0,end+2);
       bytes=bytes.subarray(end+2);
       if(Date.now()>=expires || socket.readyState!==1 || socket.bufferedAmount>90000) continue;
@@ -85,6 +87,12 @@ setInterval(()=>{
   if(expires && now>=expires) stop();
   if(now-lastPong>50000) {stop();socket.close();return;}
   if(socket.readyState!==1) return;
+  // A stalled DirectShow stream can keep its process alive without frames.
+  // Release it and require a fresh viewer proof before reopening the camera.
+  if(camera && expires>now && now-lastFrame>8000){
+    log('No frames - restarting capture');
+    stop(); ask();
+  }
   if(now-lastPing>20000){socket.send('ping');lastPing=now;}
   if(nextChallenge && now>=nextChallenge) ask();
 },500);
