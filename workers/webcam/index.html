@@ -113,7 +113,7 @@ footer{gap:10px}
 <div class="zoomer"><label for="pc-zoom">zoom</label><input id="pc-zoom" type="range" min="100" max="400" step="1" value="100" disabled aria-describedby="pc-zoom-value"><output id="pc-zoom-value" for="pc-zoom">1.0&times;</output></div>
 </figure>
 <figure>
-<figcaption><span class="name"><span>iphone</span><button type="button" class="remove" id="iphone-remove">remove</button></span><span class="meta"><span id="iphone-battery" class="battery" hidden></span><span id="iphone-state" class="state" role="status">connecting</span></span></figcaption>
+<figcaption><span class="name"><span>iphone</span><button type="button" class="remove" id="iphone-pair">pair</button><button type="button" class="remove" id="iphone-remove">remove</button></span><span class="meta"><span id="iphone-battery" class="battery" hidden></span><span id="iphone-state" class="state" role="status">connecting</span></span></figcaption>
 <div class="screen" id="iphone-screen"><span id="iphone-notice">connecting&hellip;</span><canvas id="iphone-feed" hidden aria-label="iphone live view"></canvas>
 <button type="button" class="expand" id="iphone-expand" aria-label="fullscreen iphone" title="fullscreen iphone">
 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -197,17 +197,12 @@ function wire(name){
   $(name+'-feed').onclick=toggle;
 }
 wire('pc');wire('iphone');
-// Two-step remove: the first click asks, a second within 4 s confirms.
-function armRemove(remove,onRemove){
-  let armed;
-  remove.disabled=false;remove.classList.remove('confirm');remove.textContent='remove';
+// Remove asks once with the browser's own confirm dialog, then removes.
+function armRemove(remove,onRemove,label){
+  remove.disabled=false;remove.textContent='remove';
   remove.onclick=()=>{
-    if(!remove.classList.contains('confirm')){
-      remove.classList.add('confirm');remove.textContent='remove?';
-      armed=setTimeout(()=>{remove.classList.remove('confirm');remove.textContent='remove'},4000);
-      return;
-    }
-    clearTimeout(armed);remove.disabled=true;onRemove();
+    if(!confirm('remove '+label()+'? the device on it stops streaming. you can add it again with add camera.'))return;
+    remove.disabled=true;remove.textContent='removing…';onRemove();
   };
 }
 // The original iphone slot can be retired once its phone is paired as an
@@ -228,7 +223,7 @@ function tile(cam,onRemove){
   const left=document.createElement('span');left.className='name';
   const title=document.createElement('span');title.textContent=cam.name;
   const remove=document.createElement('button');remove.type='button';remove.className='remove';
-  armRemove(remove,onRemove);
+  armRemove(remove,onRemove,()=>cam.name);
   // Re-pair this slot on a new or reset device without removing it.
   const pair=document.createElement('button');pair.type='button';pair.className='remove';pair.textContent='pair';
   pair.onclick=()=>showPairing(session,cam);
@@ -342,11 +337,27 @@ async function start(creds,remember,resumed=false){
   if(session!==current)return;
   showIphone(iphone);
   if(!iphone)current.watchers=1;
-  armRemove($('iphone-remove'),async()=>{
-    try{const res=await api(creds,'DELETE','?id=iphone');if(!res.ok)throw 0}
-    catch{$('iphone-remove').disabled=false;$('iphone-remove').textContent='retry remove';return}
+  const retireIphone=async()=>{
+    const res=await api(creds,'DELETE','?id=iphone');if(!res.ok)throw 0;
     current.drops.iphone?.();showIphone(false);
-  });
+  };
+  armRemove($('iphone-remove'),async()=>{
+    try{await retireIphone()}
+    catch{$('iphone-remove').disabled=false;$('iphone-remove').textContent='retry remove'}
+  },()=>'iphone');
+  // The original slot's code isn't kept in the browser, so "pair" moves it to
+  // an added camera with the same name: it gets a fresh QR and the old slot
+  // is retired.
+  $('iphone-pair').disabled=false;$('iphone-pair').textContent='pair';
+  $('iphone-pair').onclick=async()=>{
+    $('iphone-pair').disabled=true;
+    try{
+      const cam=await createCamera(current,'iphone');
+      await retireIphone();
+      watchExtra(current,cam).catch(()=>{});
+      await showPairing(current,cam);
+    }catch{$('iphone-pair').disabled=false;$('iphone-pair').textContent='retry pair'}
+  };
   try{
     await Promise.all([watch(current,'pc',creds.pc,creds.ticket,''),iphone&&watch(current,'iphone',creds.iphone,creds.ticket,'/iphone'),
       ...list.map(cam=>watchExtra(current,cam))]);
@@ -523,6 +534,16 @@ async function showPairing(current,cam){
   pairingFor='cam-'+cam.id;
   $('add').scrollIntoView({behavior:'smooth',block:'nearest'});
 }
+async function createCamera(current,name){
+  const alphabet='abcdefghijklmnopqrstuvwxyz0123456789';
+  const id=Array.from(crypto.getRandomValues(new Uint8Array(10)),b=>alphabet[b%36]).join('');
+  const secret=await deviceSecret(current.creds,id);
+  const hostHash=hex(await hash(hex(await hash('host:'+secret))));
+  const res=await api(current.creds,'POST','',{id,name,hash:hostHash});
+  if(res.status===409)throw Object.assign(Error('full'),{full:true});
+  if(!res.ok)throw Error('add failed');
+  return res.json();
+}
 $('add-form').onsubmit=async e=>{
   e.preventDefault();
   const current=session;
@@ -531,15 +552,14 @@ $('add-form').onsubmit=async e=>{
   $('add-create').disabled=true;$('add-error').textContent='';
   const token=pairing={};
   try{
-    const alphabet='abcdefghijklmnopqrstuvwxyz0123456789';
-    const id=Array.from(crypto.getRandomValues(new Uint8Array(10)),b=>alphabet[b%36]).join('');
-    const secret=await deviceSecret(current.creds,id);
-    const hostHash=hex(await hash(hex(await hash('host:'+secret))));
-    const res=await api(current.creds,'POST','',{id,name,hash:hostHash});
+    let cam;
+    try{cam=await createCamera(current,name)}
+    catch(err){
+      if(!err.full)throw err;
+      if(pairing===token){$('add-error').textContent='too many cameras, remove one first';$('add-create').disabled=false;pairing=null}
+      return;
+    }
     if(pairing!==token||session!==current)return;
-    if(res.status===409){$('add-error').textContent='too many cameras, remove one first';$('add-create').disabled=false;pairing=null;return}
-    if(!res.ok)throw 0;
-    const cam=await res.json();
     watchExtra(current,cam).catch(()=>{});
     await showPairing(current,cam);
   }catch{if(pairing===token){$('add-error').textContent='could not add camera, try again';$('add-create').disabled=false;pairing=null}}
