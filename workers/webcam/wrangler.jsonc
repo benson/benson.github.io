@@ -11,6 +11,7 @@
     {"pattern":"bensonperry.com/webcam/iphone","zone_name":"bensonperry.com"},
     {"pattern":"bensonperry.com/webcam/","zone_name":"bensonperry.com"},
     {"pattern":"bensonperry.com/webcam/cameras","zone_name":"bensonperry.com"},
+    {"pattern":"bensonperry.com/webcam/battery","zone_name":"bensonperry.com"},
     {"pattern":"bensonperry.com/webcam/cam/*","zone_name":"bensonperry.com"}
   ],
   "durable_objects": {"bindings":[{"name":"ROOM","class_name":"Room"},{"name":"REGISTRY","class_name":"Registry"}]},

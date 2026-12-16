@@ -19,6 +19,20 @@ const MAX_CAMERAS=32;
 const json=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{...headers,'Content-Type':'application/json'}});
 const sha=async value=>new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value))).toHex();
 const viewer=async(env,ticket)=>/^[a-f0-9]{64}$/.test(ticket||'') && !!env.VIEW_HASH && await sha(ticket)===env.VIEW_HASH;
+// Battery reports from an iOS Shortcut on a camera phone (Safari has no
+// Battery API). Authenticated with that camera's publishing token.
+const flag=v=>v===true||v===1||/^(true|yes|1)$/i.test(String(v??''));
+async function battery(req,env){
+  if(req.method!=='POST') return new Response(null,{status:405});
+  let body; try{body=await req.json()}catch{return json({error:'bad request'},400)}
+  const camera=String(body?.camera??''),token=String(body?.token??''),level=Math.round(Number(body?.level));
+  if(!/^(iphone|[a-z0-9]{10})$/.test(camera) || !/^[a-f0-9]{64}$/.test(token) || !(level>=0 && level<=100)) return json({error:'bad request'},400);
+  const expected=camera==='iphone' ? env.PHONE_HASH : await env.REGISTRY.get(env.REGISTRY.idFromName('cameras')).hashFor(camera);
+  if(!expected || await sha(token)!==expected) return new Response(null,{status:403});
+  await env.ROOM.get(env.ROOM.idFromName(camera==='iphone'?'iphone':'cam:'+camera)).fetch(new Request('https://room/battery',{method:'POST',
+    headers:{'X-Role':'battery'},body:JSON.stringify({level,charging:flag(body.charging)})}));
+  return json({ok:true,level});
+}
 async function cameras(req,env,url){
   const origin=req.headers.get('Origin');
   if(origin && origin!==url.origin) return new Response(null,{status:403});
@@ -53,6 +67,7 @@ export default {
     const cam=CAM.exec(url.pathname)?.[1];
     if (url.origin !== 'https://bensonperry.com') return new Response(null,{status:404});
     if (url.pathname==='/webcam/cameras') return cameras(req,env,url);
+    if (url.pathname==='/webcam/battery') return battery(req,env);
     if ((!cam && !['/webcam','/webcam/','/webcam/iphone','/webcam/pair'].includes(url.pathname)) || !['GET','HEAD'].includes(req.method))
       return new Response(null,{status:404});
     if (req.headers.get('Upgrade')?.toLowerCase() !== 'websocket') {
@@ -90,6 +105,11 @@ export class Room {
       for (const s of this.ctx.getWebSockets('view')) s.send('removed');
       return new Response(null,{status:204});
     }
+    if (role==='battery') {
+      const {level,charging}=await req.json();
+      await this.battery(level,charging);
+      return new Response(null,{status:204});
+    }
     const old = this.sockets(role);
     if (role==='view' && old.length>=4) return new Response(null,{status:429});
     if (role==='host') for (const s of old) s.close(4000,'replaced');
@@ -99,12 +119,21 @@ export class Room {
       const hosts=this.sockets('host');
       if (!hosts.length) server.send('offline');
       for(const s of hosts) s.send('hello');
+      const last=await this.ctx.storage.get('battery');
+      if (last) server.send(`battery:${last.level}:${last.charging?1:0}:${last.at}`);
     } else if(this.sockets('view').length) server.send('hello');
     return new Response(null,{status:101,webSocket:client,headers:{'Sec-WebSocket-Protocol':'room'}});
   }
-  webSocketMessage(s,data) {
+  async battery(level,charging) {
+    const at=Date.now();
+    await this.ctx.storage.put('battery',{level,charging,at});
+    for(const dest of this.sockets('view')) dest.send(`battery:${level}:${charging?1:0}:${at}`);
+  }
+  async webSocketMessage(s,data) {
     const host=this.ctx.getTags(s).includes('host');
     if(data==='ping') { s.send('pong'); return; }
+    const report=host && typeof data==='string' && /^battery:(\d{1,3}):([01])$/.exec(data);
+    if(report) { if(+report[1]<=100) await this.battery(+report[1],report[2]==='1'); return; }
     if(host ? (typeof data==='string' ? !/^(busy|challenge:[0-9a-f]{32}|zoom:(1\d\d|[23]\d\d|400))$/.test(data) : data.byteLength>1000000)
             : typeof data!=='string' || !/^(proof:[0-9a-f]{64}|zoom:(1\d\d|[23]\d\d|400))$/.test(data)) {
       s.close(1008,'invalid'); return;

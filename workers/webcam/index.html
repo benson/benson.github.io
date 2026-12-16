@@ -26,6 +26,10 @@ p{font-size:14px;color:#953a24;margin:12px 0 0;min-height:20px}
 .cameras{display:grid;grid-template-columns:var(--cols,1fr 1fr);gap:20px}
 figure{margin:0;min-width:0}
 figcaption{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;font-weight:550}
+.meta{display:flex;align-items:center;gap:12px}
+.battery{font-size:13px;font-weight:450;color:#63665f;font-variant-numeric:tabular-nums}
+.battery.low{color:#953a24}
+.battery .age{color:#90928d}
 .state{font-size:13px;font-weight:450;color:#63665f;display:flex;align-items:center;gap:7px}
 .state:before{content:'';width:8px;height:8px;border-radius:50%;background:#90928d}
 .state.live:before{background:#318345}
@@ -109,7 +113,7 @@ footer{gap:10px}
 <div class="zoomer"><label for="pc-zoom">zoom</label><input id="pc-zoom" type="range" min="100" max="400" step="1" value="100" disabled aria-describedby="pc-zoom-value"><output id="pc-zoom-value" for="pc-zoom">1.0&times;</output></div>
 </figure>
 <figure>
-<figcaption>iphone<span id="iphone-state" class="state" role="status">connecting</span></figcaption>
+<figcaption>iphone<span class="meta"><span id="iphone-battery" class="battery" hidden></span><span id="iphone-state" class="state" role="status">connecting</span></span></figcaption>
 <div class="screen" id="iphone-screen"><span id="iphone-notice">connecting&hellip;</span><canvas id="iphone-feed" hidden aria-label="iphone live view"></canvas>
 <button type="button" class="expand" id="iphone-expand" aria-label="fullscreen iphone" title="fullscreen iphone">
 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -198,7 +202,8 @@ function tile(cam,onRemove){
   const name='cam-'+cam.id,figure=$('iphone-screen').parentElement.cloneNode(true);
   figure.dataset.extra=cam.id;
   for(const el of figure.querySelectorAll('[id]'))el.id=el.id.replace(/^iphone-/,name+'-');
-  const caption=figure.querySelector('figcaption'),state=caption.querySelector('.state');
+  const caption=figure.querySelector('figcaption'),state=caption.querySelector('.state'),meta=caption.querySelector('.meta');
+  const power=meta.querySelector('.battery');power.hidden=true;power.textContent='';power.className='battery';
   caption.textContent='';
   const left=document.createElement('span');left.className='name';
   const title=document.createElement('span');title.textContent=cam.name;
@@ -212,7 +217,7 @@ function tile(cam,onRemove){
     }
     clearTimeout(armed);remove.disabled=true;onRemove();
   };
-  left.append(title,remove);caption.append(left,state);
+  left.append(title,remove);caption.append(left,meta);
   state.className='state';state.textContent='connecting';
   const canvas=figure.querySelector('canvas');canvas.hidden=true;canvas.setAttribute('aria-label',cam.name+' live view');
   figure.querySelector('.screen').style.removeProperty('--aspect');
@@ -222,7 +227,26 @@ function tile(cam,onRemove){
   wire(name);layout();
   return name;
 }
+// Battery reports come from the device itself (Battery API) or from an iOS
+// Shortcut posting to /webcam/battery. Shown with their age once stale.
+const batteries={};
+function ago(ms){
+  const m=Math.round(ms/60000);
+  return m<60?m+'m ago':m<2880?Math.round(m/60)+'h ago':Math.round(m/1440)+'d ago';
+}
+function showBattery(name){
+  const el=$(name+'-battery'),b=batteries[name];
+  if(!el||!b)return;
+  const age=Date.now()-b.at;
+  el.hidden=false;
+  el.className='battery'+(b.level<=20&&!b.charging?' low':'');
+  el.textContent=b.level+'%'+(b.charging?' charging':'');
+  el.title='battery '+b.level+'%'+(b.charging?', charging':'')+', reported '+(age<60000?'just now':ago(age));
+  if(age>=20*60000){const span=document.createElement('span');span.className='age';span.textContent=' · '+ago(age);el.append(span)}
+}
+setInterval(()=>{for(const name in batteries)showBattery(name)},60000);
 function untile(name){
+  delete batteries[name];
   $(name+'-screen')?.parentElement.remove();
   delete ratios[name];delete labels[name];layout();
 }
@@ -237,6 +261,7 @@ function out(message=''){
   session=null;
   old?.stops.forEach(fn=>fn());
   for(const figure of document.querySelectorAll('[data-extra]'))untile('cam-'+figure.dataset.extra);
+  delete batteries.iphone;$('iphone-battery').hidden=true;
   closeAdd();
   $('key').value=''; $('viewer').hidden=true;
   $('app').className=''; $('login').hidden=false; $('submit').disabled=false;
@@ -428,6 +453,10 @@ async function watch(current,name,{proof,video},ticket,path){
       } else if(data==='busy'){reset('camera unavailable');ws.close()}
       else if(data==='offline')reset('waiting for '+labels[name]);
       else if(data==='removed'){current.drop(name)}
+      else if(/^battery:\d{1,3}:[01]:\d{10,16}$/.test(data)){
+        const [,level,charging,at]=data.split(':');
+        batteries[name]={level:+level,charging:charging==='1',at:Math.min(+at,Date.now())};showBattery(name);
+      }
       else if(name==='pc'&&/^zoom:\d{3}$/.test(data))hostZoom(+data.slice(5));
     };
   }
