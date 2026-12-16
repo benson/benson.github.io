@@ -21,6 +21,8 @@ button:hover{background:#394234}
 button:disabled{opacity:.6}
 :focus-visible{outline:3px solid #699768;outline-offset:3px}
 p{font-size:14px;color:#953a24;margin:12px 0 0;min-height:20px}
+.remember{display:flex;align-items:center;gap:8px;margin:0 0 14px;cursor:pointer}
+.remember input{width:18px;height:18px;margin:0;padding:0;accent-color:#21251f}
 .cameras{display:grid;grid-template-columns:var(--cols,1fr 1fr);gap:20px}
 figure{margin:0;min-width:0}
 figcaption{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;font-weight:550}
@@ -64,6 +66,7 @@ canvas{cursor:zoom-in}
 <form id="login" method="post">
 <label for="key">access key</label>
 <input id="key" type="password" autocomplete="current-password" required autocapitalize="none" spellcheck="false">
+<label class="remember"><input id="remember" type="checkbox" checked>remember this browser</label>
 <button id="submit">sign in</button>
 <p id="error" role="alert"></p>
 </form>
@@ -148,29 +151,69 @@ function out(message=''){
   $('app').className=''; $('login').hidden=false; $('submit').disabled=false;
   $('error').textContent=message;
 }
-$('leave').onclick=()=>out();
+$('leave').onclick=()=>{out();forget()};
 window.addEventListener('pagehide',()=>out());
-document.addEventListener('visibilitychange',()=>{if(document.hidden && session)out()});
+window.addEventListener('pageshow',e=>{if(e.persisted)resume()});
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden){if(session)out()}
+  else resume();
+});
+// Remembered browsers keep only derived, non-extractable keys and the
+// viewing ticket in IndexedDB. The access key itself is never stored,
+// because it also derives the PC and iPhone publishing credentials.
+const store=mode=>new Promise((resolve,reject)=>{
+  const req=indexedDB.open('webcam',1);
+  req.onupgradeneeded=()=>req.result.createObjectStore('device');
+  req.onerror=()=>reject(req.error);
+  req.onsuccess=()=>resolve(req.result.transaction('device',mode).objectStore('device'));
+});
+const done=req=>new Promise((resolve,reject)=>{req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error)});
+const recall=async()=>{try{return await done((await store('readonly')).get('creds'))}catch{return null}};
+const save=async creds=>{try{await done((await store('readwrite')).put(creds,'creds'))}catch{}};
+async function forget(){try{await done((await store('readwrite')).delete('creds'))}catch{}}
+async function keys(secret){
+  const make=async(raw,alg,use)=>crypto.subtle.importKey('raw',await hash(raw),alg,false,[use]);
+  const pair=async s=>({proof:await make('proof:'+s,{name:'HMAC',hash:'SHA-256'},'sign'),video:await make('video:'+s,'AES-GCM','decrypt')});
+  const phone=hex(await hash('iphone:'+secret)).slice(0,32);
+  return {ticket:hex(await hash('view:'+secret)),pc:await pair(secret),iphone:await pair(phone)};
+}
+async function start(creds,remember,resumed=false){
+  if(session)return;
+  $('submit').disabled=true; $('error').textContent='';
+  const current=session={stops:[],signedIn:false,failed:0,resumed};
+  current.onSignedIn=()=>{if(remember)save(creds)};
+  try{
+    await Promise.all([watch(current,'pc',creds.pc,creds.ticket),watch(current,'iphone',creds.iphone,creds.ticket)]);
+  }catch{if(session===current)out('could not start camera viewer')}
+}
+let resuming=false;
+async function resume(){
+  if(session||resuming||document.hidden)return;
+  resuming=true;
+  try{
+    const creds=await recall();
+    if(creds?.ticket && creds.pc && creds.iphone && !session && !document.hidden){
+      $('login').hidden=true;
+      await start(creds,false,true);
+    }
+  }finally{resuming=false;if(!session)$('login').hidden=false}
+}
+resume();
 $('login').onsubmit=async e=>{
   e.preventDefault();
   if(session)return;
   const secret=$('key').value.trim();
   if(!/^[A-Za-z0-9_-]{24}$/.test(secret)){ $('error').textContent='check your access key';return; }
-  $('submit').disabled=true; $('error').textContent='';
-  const current=session={stops:[],signedIn:false,failed:0};
-  try{
-    const ticket=hex(await hash('view:'+secret));
-    const phoneKey=hex(await hash('iphone:'+secret)).slice(0,32);
-    await Promise.all([watch(current,'pc',secret,ticket),watch(current,'iphone',phoneKey,ticket)]);
-  }catch{if(session===current)out('could not start camera viewer')}
+  const remember=$('remember').checked;
+  if(!remember)forget();
+  let creds;
+  try{creds=await keys(secret)}catch{$('error').textContent='could not start camera viewer';return}
+  start(creds,remember);
 };
 const hash=value=>crypto.subtle.digest('SHA-256',enc.encode(value));
-async function watch(current,name,secret,ticket){
+async function watch(current,name,{proof,video},ticket){
   const canvas=$(name+'-feed'),notice=$(name+'-notice'),status=$(name+'-state');
   const ctx=canvas.getContext('2d',{alpha:false});
-  const derive=label=>hash(label+secret);
-  const proof=await crypto.subtle.importKey('raw',await derive('proof:'),{name:'HMAC',hash:'SHA-256'},false,['sign']);
-  const video=await crypto.subtle.importKey('raw',await derive('video:'),'AES-GCM',false,['decrypt']);
   if(session!==current)return;
   let socket,retry,timeout,pending,decoding=false,generation=0,failed=false;
   function reset(message,state='offline'){
@@ -221,6 +264,7 @@ async function watch(current,name,secret,ticket){
     ws.binaryType='arraybuffer';
     ws.onopen=()=>{
       if(session!==current){ws.close();return}
+      if(!current.signedIn)current.onSignedIn();
       current.signedIn=true;
       $('key').value='';$('app').className='open';$('login').hidden=true;$('viewer').hidden=false;
       timeout=setTimeout(()=>reset('waiting for '+name),10000);
@@ -228,7 +272,7 @@ async function watch(current,name,secret,ticket){
     ws.onclose=()=>{
       if(session!==current)return;
       if(!current.signedIn && !failed){failed=true;current.failed++}
-      if(!current.signedIn && current.failed===2)return out('check your key and connection');
+      if(!current.signedIn && current.failed===2)return out(current.resumed?'could not reconnect, sign in again':'check your key and connection');
       reset('reconnecting\u2026');
       retry=setTimeout(connect,3000);
     };
