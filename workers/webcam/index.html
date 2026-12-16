@@ -58,6 +58,10 @@ footer button{width:auto;font-size:14px;height:42px}
 body.zoom{overflow:hidden}
 canvas{cursor:zoom-in}
 .full canvas{cursor:zoom-out}
+.zoomer{display:flex;align-items:center;gap:12px;margin-top:10px;font-size:13px;color:#63665f}
+.zoomer input{flex:1;height:24px;margin:0;padding:0;border:0;background:none;accent-color:#21251f;cursor:pointer}
+.zoomer input:disabled{cursor:default;opacity:.45}
+.zoomer output{min-width:3.2em;text-align:right;font-variant-numeric:tabular-nums}
 </style>
 <main id="app">
 <header><h1>webcam</h1>
@@ -80,6 +84,7 @@ canvas{cursor:zoom-in}
 <path class="grow" d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/>
 <path class="shrink" d="M9 4v5H4m16 0h-5V4m0 16v-5h5M4 15h5v5"/>
 </svg></button></div>
+<div class="zoomer"><label for="pc-zoom">zoom</label><input id="pc-zoom" type="range" min="100" max="400" step="1" value="100" disabled aria-describedby="pc-zoom-value"><output id="pc-zoom-value" for="pc-zoom">1.0&times;</output></div>
 </figure>
 <figure>
 <figcaption>iphone<span id="iphone-state" class="state" role="status">connecting</span></figcaption>
@@ -211,6 +216,24 @@ $('login').onsubmit=async e=>{
   start(creds,remember);
 };
 const hash=value=>crypto.subtle.digest('SHA-256',enc.encode(value));
+// PC camera zoom: 100 is the widest view. While dragging, send at most every
+// 150 ms, then once more on release. The PC helper reports back what it applied.
+const zoomInput=$('pc-zoom'),zoomValue=$('pc-zoom-value');
+let zoomSocket=null,zoomTimer=null,zoomDragging=false,zoomSentAt=0;
+const showZoom=value=>{zoomValue.textContent=(value/100).toFixed(1)+'×'};
+function sendZoom(){
+  clearTimeout(zoomTimer);zoomTimer=null;
+  if(zoomSocket?.readyState===1){zoomSocket.send('zoom:'+zoomInput.value);zoomSentAt=Date.now()}
+}
+function hostZoom(value){
+  // Ignore echoes of older values while the latest request is still being applied.
+  if(zoomDragging||zoomTimer||(Date.now()-zoomSentAt<2500&&value!==+zoomInput.value))return;
+  zoomInput.value=value;showZoom(value);
+}
+zoomInput.addEventListener('input',()=>{showZoom(+zoomInput.value);zoomTimer??=setTimeout(sendZoom,150)});
+zoomInput.addEventListener('change',sendZoom);
+zoomInput.addEventListener('pointerdown',()=>{zoomDragging=true});
+for(const type of ['pointerup','pointercancel'])zoomInput.addEventListener(type,()=>{zoomDragging=false});
 async function watch(current,name,{proof,video},ticket){
   const canvas=$(name+'-feed'),notice=$(name+'-notice'),status=$(name+'-state');
   const ctx=canvas.getContext('2d',{alpha:false});
@@ -221,6 +244,7 @@ async function watch(current,name,{proof,video},ticket){
     canvas.hidden=true;canvas.width=1;
     notice.hidden=false;notice.textContent=message;
     status.className='state';status.textContent=state;
+    if(name==='pc')zoomInput.disabled=true;
   }
   current.stops.push(()=>{clearTimeout(retry);socket?.close();reset('')});
   async function decode(){
@@ -249,6 +273,7 @@ async function watch(current,name,{proof,video},ticket){
           if(canvas.hidden){
             canvas.hidden=false;notice.hidden=true;
             status.className='state live';status.textContent='live';
+            if(name==='pc')zoomInput.disabled=false;
           }
           clearTimeout(timeout);
           timeout=setTimeout(()=>reset('waiting for video'),4000);
@@ -262,6 +287,7 @@ async function watch(current,name,{proof,video},ticket){
     reset('connecting\u2026','connecting');
     const ws=socket=new WebSocket('wss://bensonperry.com/webcam'+(name==='iphone'?'/iphone':''),['room','view-'+ticket]);
     ws.binaryType='arraybuffer';
+    if(name==='pc')zoomSocket=ws;
     ws.onopen=()=>{
       if(session!==current){ws.close();return}
       if(!current.signedIn)current.onSignedIn();
@@ -284,6 +310,7 @@ async function watch(current,name,{proof,video},ticket){
         if(ws.readyState===1)ws.send('proof:'+hex(sig));
       } else if(data==='busy'){reset('camera unavailable');ws.close()}
       else if(data==='offline')reset('waiting for '+name);
+      else if(name==='pc'&&/^zoom:\d{3}$/.test(data))hostZoom(+data.slice(5));
     };
   }
   connect();

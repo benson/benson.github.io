@@ -2,7 +2,16 @@
 
 The Worker serves the viewer and phone pairing page directly. GitHub Pages is not the relay. No camera key or capture belongs in this repository.
 
-The signed-in Windows helper uses Node 26 and FFmpeg (DirectShow). Its per-user installation in %LOCALAPPDATA%\HomeCamera contains host.mjs, ffmpeg.exe, device.txt (the exact Kiyo Pro video device path), keys.cjs, qrcode.js (qrcode-generator 1.5.2) and key.dat (Windows PowerShell ConvertFrom-SecureString, current-user DPAPI). Launch host.mjs with Node at user sign-in. Close the helper to disconnect it. Run keys.cjs with Node under the same Windows user to see the key and pairing QR.
+The signed-in Windows helper uses Node 26 and FFmpeg (DirectShow). Its per-user installation in %LOCALAPPDATA%\HomeCamera contains host.mjs, ffmpeg.exe, device.txt (the exact Kiyo Pro video device path), keys.cjs, qrcode.js (qrcode-generator 1.5.2), key.dat (Windows PowerShell ConvertFrom-SecureString, current-user DPAPI), camzoom.exe and zoom.txt. Launch host.mjs with Node at user sign-in. Close the helper to disconnect it. Run keys.cjs with Node under the same Windows user to see the key and pairing QR.
+
+camzoom.exe sets the camera's digital zoom (camzoom 100 to 400, where 100 is the full wide view). It prints the value it applied and exits 0. It uses Windows MediaCapture because the Kiyo Pro's DirectShow filter does not expose zoom, and it works while FFmpeg streams. Build it from camzoom.cs with the .NET Framework compiler, then copy it to %LOCALAPPDATA%\HomeCamera. Do not commit the exe.
+
+```powershell
+$fw="$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"; $wm="$env:WINDIR\System32\WinMetadata"
+& "$fw\csc.exe" /nologo /platform:x64 /out:camzoom.exe "/r:$fw\System.Runtime.dll" "/r:$wm\Windows.Foundation.winmd" "/r:$wm\Windows.Devices.winmd" "/r:$wm\Windows.Media.winmd" camzoom.cs
+```
+
+zoom.txt holds the last zoom (default 100). The helper applies it at startup and whenever the camera starts. A signed-in viewer's zoom slider sends zoom:NNN. The helper accepts it only while a viewer's proof is current, clamps it to 100 to 400, applies the requests one at a time (keeping only the latest), saves the value and reports zoom:NNN back to viewers.
 
 The viewer key is 18 random bytes encoded as unpadded base64url. The iPhone pairing credential is the first 32 hex characters of SHA-256 of iphone: followed by the viewer key. It grants publishing access to that camera only. Pairing uses the URL fragment and clears it immediately. Keep both credentials private.
 
