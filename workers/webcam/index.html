@@ -222,7 +222,7 @@ function tile(cam,onRemove){
   caption.textContent='';
   const left=document.createElement('span');left.className='name';
   const title=document.createElement('span');title.textContent=cam.name;
-  const remove=document.createElement('button');remove.type='button';remove.className='remove';
+  const remove=document.createElement('button');remove.type='button';remove.className='remove drop';
   armRemove(remove,onRemove,()=>cam.name);
   // Re-pair this slot on a new or reset device without removing it.
   const pair=document.createElement('button');pair.type='button';pair.className='remove';pair.textContent='pair';
@@ -315,8 +315,10 @@ const api=(creds,method='GET',query='',body)=>fetch('/webcam/cameras'+query,{met
 async function watchExtra(current,cam){
   if(session!==current)return;
   const name=tile(cam,async()=>{
-    try{const res=await api(current.creds,'DELETE','?id='+cam.id);if(!res.ok)throw 0}
-    catch{const btn=$(name+'-screen')?.parentElement.querySelector('.remove');if(btn){btn.disabled=false;btn.textContent='retry remove'}return}
+    // The id goes in the body: the Worker route has no wildcard, so a URL with
+    // a query string would not reach the Worker at all.
+    try{const res=await api(current.creds,'DELETE','',{id:cam.id});if(!res.ok)throw 0}
+    catch{const btn=$(name+'-screen')?.parentElement.querySelector('.drop');if(btn){btn.disabled=false;btn.textContent='retry remove'}return}
     current.drop(name);
   });
   current.watchers++;
@@ -338,7 +340,7 @@ async function start(creds,remember,resumed=false){
   showIphone(iphone);
   if(!iphone)current.watchers=1;
   const retireIphone=async()=>{
-    const res=await api(creds,'DELETE','?id=iphone');if(!res.ok)throw 0;
+    const res=await api(creds,'DELETE','',{id:'iphone'});if(!res.ok)throw 0;
     current.drops.iphone?.();showIphone(false);
   };
   armRemove($('iphone-remove'),async()=>{
