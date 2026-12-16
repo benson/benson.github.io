@@ -51,7 +51,10 @@ async function cameras(req,env,url){
   }
   if(req.method==='DELETE'){
     if(!origin) return new Response(null,{status:403});
-    const id=url.searchParams.get('id')||'';
+    // Route patterns without a wildcard don't match URLs with a query string,
+    // so the id comes in a JSON body (the query form is kept for local use).
+    let body={}; try{body=await req.json()}catch{}
+    const id=String(body?.id??url.searchParams.get('id')??'');
     if(!/^(iphone|[a-z0-9]{10})$/.test(id)) return json({error:'bad request'},400);
     // The original iphone slot is retired rather than deleted; its hash is a binding.
     if(id==='iphone') await registry.retireLegacy(); else await registry.remove(id);
