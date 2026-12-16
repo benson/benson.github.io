@@ -13,11 +13,6 @@ video{width:100%;max-height:50vh;border-radius:12px;background:black}
 input,button{width:100%;height:50px;border-radius:10px;color:white;background:#212621;border:1px solid #4a524a;font:inherit;padding:0 12px;margin-bottom:12px}
 button{color:#161916;background:#edf2e8;font-weight:580}
 #status{color:#d3e2c6}
-details{margin:8px 0 14px;border:1px solid #4a524a;border-radius:10px;padding:12px 14px}
-summary{cursor:pointer;color:#edf2e8}
-details ol{padding-left:20px;color:#c0c6bd;font-size:14px;line-height:1.55}
-details code{font:12px ui-monospace,monospace;word-break:break-all;color:#edf2e8}
-details button{height:40px;font-size:14px;margin:4px 0 8px}
 .quiet{background:none;color:#c0c6bd;border-color:#4a524a;font-weight:450;height:42px;font-size:14px}
 </style>
 <main>
@@ -30,20 +25,6 @@ details button{height:40px;font-size:14px;margin:4px 0 8px}
 </form>
 <button id="stop" hidden>stop camera</button>
 <button id="forget" class="quiet" hidden>forget this pairing</button>
-<details id="battery-setup" hidden>
-<summary>show battery on the viewer (iphone)</summary>
-<p>safari can't read the battery, so a shortcut sends it. this token can publish to this camera, so keep it private.</p>
-<ol>
-<li>shortcuts → shortcuts → + → name it "camera battery". add <b>get battery level</b>, then <b>is charging</b> (if this iphone has it).</li>
-<li>add <b>get contents of url</b>: url <code>https://bensonperry.com/webcam/battery</code>, method POST, request body JSON with fields:<br>
-<b>camera</b> (text) <code id="battery-camera"></code><br>
-<b>token</b> (text) <code id="battery-token"></code><br>
-<b>level</b> (number) = battery level<br>
-<b>charging</b> (boolean) = is charging</li>
-<li>shortcuts → automation → + : add <b>charger</b> (connected and disconnected), <b>battery level</b> (falls below 50% and 20%) and a few <b>time of day</b> automations, each running "camera battery". choose <b>run immediately</b>.</li>
-</ol>
-<button type="button" id="copy-token" class="quiet">copy token</button>
-</details>
 <p>keep this page open, the device unlocked and plugged in. set auto-lock to never if available. on iphone, set settings → apps → safari → camera to allow so the camera can turn back on by itself.</p>
 </main>
 <script nonce="NONCE">
@@ -59,28 +40,25 @@ const PAIRING=/^(?:([a-z0-9]{10})\.)?([a-f0-9]{32})$/;
 const remembered=()=>{try{return localStorage.getItem('webcam-pairing')||''}catch{return ''}};
 const remember=v=>{try{v?localStorage.setItem('webcam-pairing',v):localStorage.removeItem('webcam-pairing')}catch{}};
 const code=location.hash.slice(1);
-if(code){history.replaceState(null,'',location.pathname);$('code').value=code}
+if(code){history.replaceState(null,'',location.pathname);$('code').value=code;if(PAIRING.test(code)){$('code').hidden=true;statusText('ready · tap start camera')}}
 else if(PAIRING.test(remembered())){$('code').value=remembered();$('code').hidden=true;$('forget').hidden=false;statusText('paired · tap start camera')}
+// A new pairing link opened in this same tab only changes the fragment.
+window.addEventListener('hashchange',()=>{
+  const next=location.hash.slice(1);
+  if(!PAIRING.test(next))return;
+  history.replaceState(null,'',location.pathname);
+  if(active)stop('camera off');
+  $('code').value=next;$('code').hidden=true;$('forget').hidden=true;statusText('ready · tap start camera');
+});
 // Battery: devices with the Battery API (Android, laptops) report it over the
-// camera connection. iPhones need the Shortcut described on the page.
+// camera connection.
 let battery=null;
 async function sendBattery(){
   const s=ws;
   try{battery??=await navigator.getBattery()}catch{return}
   if(s && s===ws && s.readyState===1)s.send('battery:'+Math.round(battery.level*100)+':'+(battery.charging?1:0));
 }
-async function batterySetup(pairing){
-  const match=PAIRING.exec(pairing||'');
-  $('battery-setup').hidden=!match || !!navigator.getBattery;
-  if(!match || navigator.getBattery)return;
-  const token=hex(await crypto.subtle.digest('SHA-256',enc.encode('host:'+match[2])));
-  $('battery-camera').textContent=match[1]||'iphone';$('battery-token').textContent=token;
-}
-$('copy-token').onclick=async()=>{
-  try{await navigator.clipboard.writeText($('battery-token').textContent);$('copy-token').textContent='copied'}catch{$('copy-token').textContent='select and copy the token'}
-};
-batterySetup(remembered());
-$('forget').onclick=()=>{batterySetup('');remember('');$('code').value='';$('code').hidden=false;$('forget').hidden=true;statusText('pairing forgotten')};
+$('forget').onclick=()=>{remember('');$('code').value='';$('code').hidden=false;$('forget').hidden=true;statusText('pairing forgotten')};
 async function keepAwake(){
   try{if(active && navigator.wakeLock && (!wake || wake.released)) wake=await navigator.wakeLock.request('screen')}catch{}
 }
@@ -138,7 +116,7 @@ $('start').onsubmit=async e=>{
     const probe=await navigator.mediaDevices.getUserMedia(constraints);
     probe.getTracks().forEach(t=>t.stop());
     if(run!==epoch)return stop('camera off');
-    active=true;keepAwake();remember(pairing);batterySetup(pairing);
+    active=true;keepAwake();remember(pairing);
     $('start').hidden=true;$('stop').hidden=false;$('forget').hidden=true;
     const derive=label=>crypto.subtle.digest('SHA-256',enc.encode(label+secret));
     const token=hex(await derive('host:'));
