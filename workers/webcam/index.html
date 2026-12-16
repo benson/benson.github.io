@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#f7f7f4">
+<title>webcam · benson perry</title>
+<style nonce="NONCE">
+*{box-sizing:border-box}
+body{margin:0;background:#f7f7f4;color:#20211f;font:16px system-ui,sans-serif;display:grid;place-items:center;min-height:100svh;padding:24px}
+main{width:min(100%,350px)}
+main.open{width:min(100%,1050px)}
+header,footer{display:flex;align-items:center;justify-content:space-between;gap:10px}
+header{margin-bottom:28px}
+h1{font-size:26px;letter-spacing:-1px;font-weight:580;margin:0}
+svg{display:block}
+label,footer{font-size:14px;color:#585b56}
+input,button{font:inherit;border-radius:10px;width:100%;height:50px;padding:0 14px}
+input{margin:8px 0 12px;border:1px solid #c8cac4;background:white;color:#181a17}
+button{border:0;background:#21251f;color:white;cursor:pointer;font-weight:550}
+button:hover{background:#394234}
+button:disabled{opacity:.6}
+:focus-visible{outline:3px solid #699768;outline-offset:3px}
+p{font-size:14px;color:#953a24;margin:12px 0 0;min-height:20px}
+#screen{background:#151714;border-radius:14px;overflow:hidden;aspect-ratio:16/9;max-height:74svh;margin:auto;display:grid;grid-template: minmax(0,1fr) / minmax(0,1fr);place-items:center;color:#dadfd6;font-size:14px}
+img{min-width:0;min-height:0;width:100%;height:100%;max-height:74svh;object-fit:contain}
+footer{margin-top:18px}
+@media (orientation:portrait){
+  #screen.portrait{aspect-ratio:9/16;max-height:62svh}
+}
+footer button{width:auto;font-size:14px;height:42px}
+#status{display:flex;align-items:center;gap:8px}
+#status:before{content:'';width:8px;height:8px;border-radius:50%;background:#90928d}
+#status.live:before{background:#318345}
+nav{display:flex;gap:4px;padding:4px;border-radius:13px;background:#e8e9e4;margin-bottom:16px}
+nav button{height:40px;background:transparent;color:#50544b;font-size:15px}
+nav button:hover{background:#dadcd6}
+nav button[aria-pressed=true]{background:white;color:#1d201b;box-shadow:0 1px 3px #15171415}
+</style>
+<main id="app">
+<header><h1>webcam</h1>
+<svg width="30" height="30" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+<rect x="2" y="5" width="28" height="19" rx="8"/><circle cx="16" cy="14.5" r="5.5"/><path d="M16 24v4m-7 0h14"/><circle cx="25" cy="11" r=".65"/></svg></header>
+<form id="login" method="post">
+<label for="key">access key</label>
+<input id="key" type="password" autocomplete="current-password" required autocapitalize="none" spellcheck="false">
+<button id="submit">sign in</button>
+<p id="error" role="alert"></p>
+</form>
+<section id="viewer" hidden>
+<nav aria-label="camera"><button id="pc" aria-pressed="true">pc</button><button id="phone" aria-pressed="false">iphone</button></nav>
+<div id="screen"><span id="notice">connecting…</span><img id="feed" hidden alt="live camera view"></div>
+<footer><span id="status" role="status">connecting</span><button id="leave">sign out</button></footer>
+</section>
+</main>
+<script nonce="NONCE">
+const $=id=>document.getElementById(id);
+const enc=new TextEncoder();
+const hex=buf=>Array.from(new Uint8Array(buf),b=>b.toString(16).padStart(2,'0')).join('');
+let socket,frame,timer,access,attempt=0;
+function clearView(message){
+  clearTimeout(timer); $('screen').className='';
+  $('feed').hidden=true; $('feed').removeAttribute('src');
+  if(frame) URL.revokeObjectURL(frame);
+  frame=null; $('notice').hidden=false; $('notice').textContent=message;
+  $('status').className=''; $('status').textContent='camera offline';
+}
+function out(message=''){
+  attempt++; access=null; const ws=socket; socket=null; ws?.close();
+  clearView(''); $('key').value=''; $('viewer').hidden=true;
+  $('app').className=''; $('login').hidden=false; $('submit').disabled=false;
+  $('error').textContent=message;
+}
+$('feed').onload=()=>{ $('screen').className=$('feed').naturalHeight>$('feed').naturalWidth?'portrait':'' };
+$('leave').onclick=()=>out();
+window.addEventListener('pagehide',()=>out());
+document.addEventListener('visibilitychange',()=>{if(document.hidden && access) out()});
+$('login').onsubmit=async e=>{
+  e.preventDefault();
+  const secret=$('key').value.trim();
+  if(!/^[A-Za-z0-9_-]{24}$/.test(secret)){ $('error').textContent='check your access key';return; }
+  $('submit').disabled=true; $('error').textContent='';
+  access=secret;
+  await watch(false);
+};
+$('pc').onclick=()=>watch(false);
+$('phone').onclick=()=>watch(true);
+async function watch(phone){
+  if(!access)return;
+  const run=++attempt;
+  const old=socket; socket=null;old?.close();clearView('connecting\u2026');
+  $('pc').setAttribute('aria-pressed',String(!phone));
+  $('phone').setAttribute('aria-pressed',String(phone));
+  const hash=value=>crypto.subtle.digest('SHA-256',enc.encode(value));
+  const ticket=hex(await hash('view:'+access));
+  const secret=phone?hex(await hash('iphone:'+access)).slice(0,32):access;
+  const derive=label=>hash(label+secret);
+  const proof=await crypto.subtle.importKey('raw',await derive('proof:'),{name:'HMAC',hash:'SHA-256'},false,['sign']);
+  const video=await crypto.subtle.importKey('raw',await derive('video:'),'AES-GCM',false,['decrypt']);
+  if(run!==attempt) return;
+  const ws=socket=new WebSocket('wss://bensonperry.com/webcam'+(phone?'/iphone':''),['room','view-'+ticket]);
+  ws.binaryType='arraybuffer';
+  let opened=false;
+  ws.onopen=()=>{
+    if(ws!==socket){ws.close();return}
+    opened=true; $('key').value=''; $('app').className='open';
+    $('login').hidden=true; $('viewer').hidden=false;
+    timer=setTimeout(()=>clearView('waiting for camera'),10000);
+    $('notice').textContent='connecting…'; $('status').textContent='connecting';
+  };
+  ws.onclose=()=>{if(socket===ws)out(opened?'connection lost · sign in again':'check your key and connection')};
+  ws.onmessage=async({data})=>{
+    if(socket!==ws) return;
+    if(typeof data==='string'){
+      if(data.startsWith('challenge:')){
+        const sig=await crypto.subtle.sign('HMAC',proof,enc.encode(data.slice(10)));
+        if(ws.readyState===1)ws.send('proof:'+hex(sig));
+      } else clearView(data==='busy'?'camera unavailable · sign in again':(phone?'waiting for iphone':'waiting for pc'));
+      return;
+    }
+    let jpeg;
+    try{jpeg=await crypto.subtle.decrypt({name:'AES-GCM',iv:data.slice(0,12)},video,data.slice(12))}
+    catch{return out('could not verify video')}
+    if(socket!==ws) return;
+    const old=frame;
+    frame=URL.createObjectURL(new Blob([jpeg],{type:'image/jpeg'}));
+    $('feed').src=frame; $('feed').hidden=false; $('notice').hidden=true;
+    $('status').className='live'; $('status').textContent='live';
+    if(old) URL.revokeObjectURL(old);
+    clearTimeout(timer); timer=setTimeout(()=>clearView('waiting for video'),4000);
+  };
+};
+</script>
+</html>
