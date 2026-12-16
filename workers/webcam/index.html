@@ -126,11 +126,11 @@ footer{gap:10px}
 <section id="add" hidden aria-labelledby="add-title">
 <h2 id="add-title">add a camera</h2>
 <div id="add-name-step">
-<form id="add-form"><input id="add-name" maxlength="32" required placeholder="name, e.g. kitchen" aria-label="camera name" autocomplete="off"><button id="add-create">create</button></form>
+<form id="add-form"><input id="add-name" maxlength="32" placeholder="name (optional), e.g. kitchen" aria-label="camera name" autocomplete="off"><button id="add-create">create</button></form>
 <p id="add-error" role="alert"></p>
 </div>
 <div id="add-pair-step" hidden>
-<p class="hint">scan this with the device's camera, or open the link on it, then tap start camera.</p>
+<p class="hint" id="add-pair-hint">scan this with the device's camera, or open the link on it, then tap start camera. this closes by itself once the camera is live.</p>
 <canvas id="add-qr" aria-label="pairing qr code"></canvas>
 <p class="link" id="add-link"></p>
 <div class="row"><button type="button" id="add-copy" class="secondary">copy link</button><button type="button" id="add-done">done</button></div>
@@ -229,7 +229,10 @@ function tile(cam,onRemove){
   const title=document.createElement('span');title.textContent=cam.name;
   const remove=document.createElement('button');remove.type='button';remove.className='remove';
   armRemove(remove,onRemove);
-  left.append(title,remove);caption.append(left,meta);
+  // Re-pair this slot on a new or reset device without removing it.
+  const pair=document.createElement('button');pair.type='button';pair.className='remove';pair.textContent='pair';
+  pair.onclick=()=>showPairing(session,cam);
+  left.append(title,pair,remove);caption.append(left,meta);
   state.className='state';state.textContent='connecting';
   const canvas=figure.querySelector('canvas');canvas.hidden=true;canvas.setAttribute('aria-label',cam.name+' live view');
   figure.querySelector('.screen').style.removeProperty('--aspect');
@@ -432,6 +435,7 @@ async function watch(current,name,{proof,video},ticket,path){
           ctx.drawImage(image,0,0);
           if(canvas.hidden){
             canvas.hidden=false;notice.hidden=true;
+            if(pairingFor===name)closeAdd();
             status.className='state live';status.textContent='live';
             if(name==='pc')zoomInput.disabled=false;
           }
@@ -485,15 +489,15 @@ async function watch(current,name,{proof,video},ticket,path){
 // Pair another device (old phone, laptop) as its own camera. The id is
 // random, the device's publishing credential is derived from it, and the
 // relay stores only the hash it checks when that device connects.
-let pairing=null;
+let pairing=null,pairingFor=null;
 function closeAdd(){
-  pairing=null;
+  pairing=null;pairingFor=null;
   $('add').hidden=true;$('add-open').hidden=false;
   $('add-name-step').hidden=false;$('add-pair-step').hidden=true;$('add-cancel-row').hidden=false;
   $('add-name').value='';$('add-error').textContent='';$('add-create').disabled=false;
   $('add-link').textContent='';$('add-copy').textContent='copy link';
 }
-$('add-open').onclick=()=>{$('add').hidden=false;$('add-open').hidden=true;$('add-name').focus()};
+$('add-open').onclick=()=>{$('add-title').textContent='add a camera';$('add').hidden=false;$('add-open').hidden=true;$('add-name').focus()};
 $('add-cancel').onclick=closeAdd;
 $('add-done').onclick=closeAdd;
 $('add-copy').onclick=async()=>{
@@ -507,9 +511,22 @@ function drawQr(text){
   ctx.fillStyle='#fff';ctx.fillRect(0,0,size,size);ctx.fillStyle='#000';
   for(let r=0;r<n;r++)for(let c=0;c<n;c++)if(qr.isDark(r,c))ctx.fillRect((c+pad)*cell,(r+pad)*cell,cell,cell);
 }
+async function showPairing(current,cam){
+  if(!current||session!==current)return;
+  const secret=await deviceSecret(current.creds,cam.id);
+  if(session!==current)return;
+  const link='https://bensonperry.com/webcam/pair#'+cam.id+'.'+secret;
+  drawQr(link);$('add-link').textContent=link;$('add-copy').textContent='copy link';
+  $('add-title').textContent='pair '+cam.name;
+  $('add').hidden=false;$('add-open').hidden=true;
+  $('add-name-step').hidden=true;$('add-cancel-row').hidden=true;$('add-pair-step').hidden=false;
+  pairingFor='cam-'+cam.id;
+  $('add').scrollIntoView({behavior:'smooth',block:'nearest'});
+}
 $('add-form').onsubmit=async e=>{
   e.preventDefault();
-  const current=session,name=$('add-name').value.trim();
+  const current=session;
+  const name=$('add-name').value.trim()||'phone '+(document.querySelectorAll('[data-extra]').length+1);
   if(!current||!name||pairing)return;
   $('add-create').disabled=true;$('add-error').textContent='';
   const token=pairing={};
@@ -523,10 +540,8 @@ $('add-form').onsubmit=async e=>{
     if(res.status===409){$('add-error').textContent='too many cameras, remove one first';$('add-create').disabled=false;pairing=null;return}
     if(!res.ok)throw 0;
     const cam=await res.json();
-    const link='https://bensonperry.com/webcam/pair#'+id+'.'+secret;
-    drawQr(link);$('add-link').textContent=link;
-    $('add-name-step').hidden=true;$('add-cancel-row').hidden=true;$('add-pair-step').hidden=false;
     watchExtra(current,cam).catch(()=>{});
+    await showPairing(current,cam);
   }catch{if(pairing===token){$('add-error').textContent='could not add camera, try again';$('add-create').disabled=false;pairing=null}}
 };
 </script>
