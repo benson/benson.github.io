@@ -17,7 +17,7 @@ button{color:#161916;background:#edf2e8;font-weight:580}
 <main>
 <h1>iphone camera</h1>
 <video id="preview" muted autoplay playsinline hidden></video>
-<p id="status" role="status">use the rear camera for a live view. video stays on this phone until you watch.</p>
+<p id="status" role="status">use the rear camera for a live view. the camera turns on only while someone is watching.</p>
 <form id="start" method="post">
 <input type="password" id="code" placeholder="pairing code" aria-label="pairing code" autocomplete="off" required>
 <button id="go">start camera</button>
@@ -39,8 +39,7 @@ async function keepAwake(){
 function stop(message){
   epoch++;active=false;until=0;clearTimeout(scheduled);
   if(ws){const old=ws;ws=null;old.close()}
-  if(stream)stream.getTracks().forEach(t=>t.stop());
-  stream=null;video.srcObject=null;video.hidden=true;
+  standby();
   if(wake)wake.release().catch(()=>{});wake=null;
   $('stop').hidden=true;$('start').hidden=false;$('go').disabled=false;
   statusText(message);
@@ -51,6 +50,32 @@ document.addEventListener('visibilitychange',()=>{
   if(!document.hidden)keepAwake();
   else until=0;
 });
+const constraints={audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:960},height:{ideal:540},frameRate:{ideal:30,max:30}}};
+// The camera runs only while someone is watching. Between viewers it is
+// released (no capture, no camera indicator) and the page waits on the
+// relay connection; it reacquires the camera on the next verified viewer.
+let camera=null, release=0, loop=0;
+function standby(){
+  clearTimeout(release);release=0;loop++;
+  if(stream)stream.getTracks().forEach(t=>t.stop());
+  stream=null;video.srcObject=null;video.hidden=true;camera=null;
+}
+function idleSoon(){
+  clearTimeout(release);
+  release=setTimeout(()=>{if(until<=Date.now()){standby();if(active)statusText('standby · camera off until someone watches')}},8000);
+}
+function openCamera(run){
+  clearTimeout(release);release=0;
+  if(stream || camera)return camera||Promise.resolve();
+  camera=(async()=>{
+    const next=await navigator.mediaDevices.getUserMedia(constraints);
+    if(run!==epoch || !active){next.getTracks().forEach(t=>t.stop());return}
+    stream=next;video.srcObject=stream;video.hidden=false;
+    await video.play().catch(()=>{});
+    stream.getVideoTracks()[0].onended=()=>{if(stream===next){standby();statusText('camera interrupted · waiting for next viewer')}};
+  })().finally(()=>{camera=null});
+  return camera;
+}
 $('start').onsubmit=async e=>{
   e.preventDefault();
   const secret=$('code').value.trim();
@@ -58,16 +83,17 @@ $('start').onsubmit=async e=>{
   const run=++epoch;
   $('go').disabled=true;
   try{
-    stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:960},height:{ideal:540},frameRate:{ideal:30,max:30}}});
-    video.srcObject=stream;video.hidden=false;await video.play();
+    // Ask for camera permission once, from this tap, then release it.
+    const probe=await navigator.mediaDevices.getUserMedia(constraints);
+    probe.getTracks().forEach(t=>t.stop());
     if(run!==epoch)return stop('camera off');
-    stream.getVideoTracks()[0].onended=()=>stop('camera interrupted · start again');
     active=true;keepAwake();
     $('start').hidden=true;$('stop').hidden=false;$('code').value='';
     const derive=label=>crypto.subtle.digest('SHA-256',enc.encode(label+secret));
     const token=hex(await derive('host:'));
     const proof=await crypto.subtle.importKey('raw',await derive('proof:'),{name:'HMAC',hash:'SHA-256'},false,['sign']);
     const key=await crypto.subtle.importKey('raw',await derive('video:'),'AES-GCM',false,['encrypt']);
+    const idleText='standby · camera off until someone watches';
     function connect(){
       if(!active || run!==epoch)return;
       statusText('connecting…');
@@ -82,27 +108,39 @@ $('start').onsubmit=async e=>{
         if(s!==ws || Date.now()-lastPong>50000){s.close();clearInterval(timer);return}
         if(s.readyState!==1)return;
         s.send('ping');
-        if(until && until<=Date.now()){until=0;statusText('connected · local preview only')}
+        if(until && until<=Date.now()){until=0;statusText(idleText);idleSoon()}
         if(until || challenge)ask();
       },5000);
-      s.onopen=()=>{opened=true;statusText('connected · local preview only')};
+      s.onopen=()=>{opened=true;statusText(idleText)};
       s.onmessage=async({data})=>{
         if(s!==ws)return;
         if(data==='pong')lastPong=Date.now();
         if(data==='hello')ask();
-        if(data==='stop'){until=0;challenge='';statusText('connected · local preview only')}
+        if(data==='stop'){until=0;challenge='';statusText(idleText);idleSoon()}
         if(challenge && data.startsWith('proof:')){
           const input=challenge;
           const sig=hex(await crypto.subtle.sign('HMAC',proof,enc.encode(input)));
           if(s===ws && input===challenge && data==='proof:'+sig && !document.hidden){
-            challenge='';until=Date.now()+13000;statusText('live · sending encrypted video');
+            challenge='';until=Date.now()+13000;
+            if(!stream){
+              statusText('viewer connected · starting camera…');
+              try{await openCamera(run)}
+              catch{
+                until=0;statusText('camera unavailable · open safari settings and allow camera for this site');
+                if(ws===s && s.readyState===1)s.send('busy');
+                return;
+              }
+              if(run!==epoch || ws!==s)return;
+              schedule();
+            }
+            if(until>Date.now())statusText('live · sending encrypted video');
           }
         }
       };
       s.onclose=e=>{
         clearInterval(timer);
         if(ws!==s)return;
-        until=0;ws=null;
+        until=0;ws=null;idleSoon();
         if(e.code===4000)return stop('another iphone connected');
         statusText(opened?'reconnecting…':'check pairing code or wi-fi · retrying…');
         scheduled=setTimeout(connect,5000);
@@ -110,28 +148,33 @@ $('start').onsubmit=async e=>{
     }
     connect();
     // Pace capture from the camera clock. Keep one encode in flight at most.
+    // Each camera start runs its own loop; a released camera ends its loop.
     let encoding=false, deadline=0, quality=.52, average=0, measured=0;
     function schedule(){
-      if(run!==epoch)return;
-      if(until<=Date.now() || document.hidden){
-        deadline=0;
-        setTimeout(schedule,120);
-      }else if(video.requestVideoFrameCallback){
-        video.requestVideoFrameCallback(tick);
-      }else{
-        const now=performance.now();
-        if(deadline<now-34)deadline=now;
-        setTimeout(tick,Math.max(0,deadline-now));
-        deadline+=1000/30;
+      const mine=++loop;
+      const next=()=>{
+        if(run!==epoch || mine!==loop || !stream)return;
+        if(until<=Date.now() || document.hidden){
+          deadline=0;
+          setTimeout(next,120);
+        }else if(video.requestVideoFrameCallback){
+          video.requestVideoFrameCallback(tick);
+        }else{
+          const now=performance.now();
+          if(deadline<now-34)deadline=now;
+          setTimeout(tick,Math.max(0,deadline-now));
+          deadline+=1000/30;
+        }
+      };
+      function tick(){
+        if(run!==epoch || mine!==loop)return;
+        next();
+        if(encoding)return;
+        encoding=true;
+        frame().catch(()=>{if(run===epoch){standby();statusText('camera interrupted · waiting for next viewer')}})
+          .finally(()=>{encoding=false});
       }
-    }
-    function tick(){
-      if(run!==epoch)return;
-      schedule();
-      if(encoding)return;
-      encoding=true;
-      frame().catch(()=>{if(run===epoch)stop('camera interrupted · start again')})
-        .finally(()=>{encoding=false});
+      next();
     }
     async function frame(){
       if(run!==epoch)return;
@@ -158,7 +201,6 @@ $('start').onsubmit=async e=>{
         }
       }
     }
-    schedule();
   }catch{stop('camera unavailable · allow camera access in safari and try again')}
 };
 </script>
