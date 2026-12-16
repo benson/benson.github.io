@@ -27,7 +27,7 @@ function start(){
   log('Authenticated viewer - camera starting');
   const child=camera=spawn(join(dir,'ffmpeg.exe'),[
     '-nostdin','-hide_banner','-loglevel','error','-f','dshow','-video_size','1280x720','-framerate','30','-rtbufsize','16M','-i','video='+device,
-    '-an','-vf','fps=20,scale=800:-2:flags=fast_bilinear','-c:v','mjpeg','-threads','2','-pix_fmt','yuvj420p','-q:v','7','-flush_packets','1','-f','image2pipe','pipe:1'
+    '-an','-vf','scale=800:-2:flags=fast_bilinear','-fps_mode','passthrough','-c:v','mjpeg','-threads','2','-pix_fmt','yuvj420p','-q:v','7','-flush_packets','1','-f','image2pipe','pipe:1'
   ],{windowsHide:true,stdio:['ignore','pipe','inherit']});
   let bytes=Buffer.alloc(0);
   child.stdout.on('data',chunk=>{
