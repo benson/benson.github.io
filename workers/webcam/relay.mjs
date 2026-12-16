@@ -27,6 +27,8 @@ async function battery(req,env){
   let body; try{body=await req.json()}catch{return json({error:'bad request'},400)}
   const camera=String(body?.camera??''),token=String(body?.token??''),level=Math.round(Number(body?.level));
   if(!/^(iphone|[a-z0-9]{10})$/.test(camera) || !/^[a-f0-9]{64}$/.test(token) || !(level>=0 && level<=100)) return json({error:'bad request'},400);
+  const registry=env.REGISTRY.get(env.REGISTRY.idFromName('cameras'));
+  if(camera==='iphone' && await registry.legacyRetired()) return new Response(null,{status:403});
   const expected=camera==='iphone' ? env.PHONE_HASH : await env.REGISTRY.get(env.REGISTRY.idFromName('cameras')).hashFor(camera);
   if(!expected || await sha(token)!==expected) return new Response(null,{status:403});
   await env.ROOM.get(env.ROOM.idFromName(camera==='iphone'?'iphone':'cam:'+camera)).fetch(new Request('https://room/battery',{method:'POST',
@@ -38,7 +40,7 @@ async function cameras(req,env,url){
   if(origin && origin!==url.origin) return new Response(null,{status:403});
   if(!await viewer(env,req.headers.get('X-View-Ticket'))) return new Response(null,{status:403});
   const registry=env.REGISTRY.get(env.REGISTRY.idFromName('cameras'));
-  if(req.method==='GET') return json(await registry.list());
+  if(req.method==='GET') return json({cameras:await registry.list(),iphone:!await registry.legacyRetired()});
   if(req.method==='POST'){
     if(!origin) return new Response(null,{status:403});
     let body; try{body=await req.json()}catch{return json({error:'bad request'},400)}
@@ -50,10 +52,11 @@ async function cameras(req,env,url){
   if(req.method==='DELETE'){
     if(!origin) return new Response(null,{status:403});
     const id=url.searchParams.get('id')||'';
-    if(!/^[a-z0-9]{10}$/.test(id)) return json({error:'bad request'},400);
-    await registry.remove(id);
+    if(!/^(iphone|[a-z0-9]{10})$/.test(id)) return json({error:'bad request'},400);
+    // The original iphone slot is retired rather than deleted; its hash is a binding.
+    if(id==='iphone') await registry.retireLegacy(); else await registry.remove(id);
     // Disconnect the removed camera and anyone watching it.
-    await env.ROOM.get(env.ROOM.idFromName('cam:'+id)).fetch(new Request('https://room/kick',{headers:{'X-Role':'kick'}}));
+    await env.ROOM.get(env.ROOM.idFromName(id==='iphone'?'iphone':'cam:'+id)).fetch(new Request('https://room/kick',{headers:{'X-Role':'kick'}}));
     return json({ok:true});
   }
   return new Response(null,{status:405});
@@ -84,8 +87,10 @@ export default {
       return new Response(null,{status:403});
     const role = proto.includes('host-') ? 'host':'view';
     if(pairing || req.method!=='GET') return new Response(null,{status:403});
+    const registry = env.REGISTRY.get(env.REGISTRY.idFromName('cameras'));
+    if (role === 'host' && phone && await registry.legacyRetired()) return new Response(null,{status:403});
     const expected = role === 'host'
-      ? (cam ? await env.REGISTRY.get(env.REGISTRY.idFromName('cameras')).hashFor(cam) : phone ? env.PHONE_HASH : env.HOST_HASH)
+      ? (cam ? await registry.hashFor(cam) : phone ? env.PHONE_HASH : env.HOST_HASH)
       : env.VIEW_HASH;
     if (!expected || await sha(proto.slice(-64)) !== expected) return new Response(null,{status:403});
     const forward = new Request(req);
@@ -160,5 +165,7 @@ export class Registry extends DurableObject {
     return true;
   }
   async remove(id) { await this.ctx.storage.delete('cam:'+id); }
+  async retireLegacy() { await this.ctx.storage.put('legacy-iphone-retired',true); }
+  async legacyRetired() { return (await this.ctx.storage.get('legacy-iphone-retired'))===true; }
   async hashFor(id) { return (await this.ctx.storage.get('cam:'+id))?.hash ?? null; }
 }

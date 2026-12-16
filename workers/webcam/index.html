@@ -113,7 +113,7 @@ footer{gap:10px}
 <div class="zoomer"><label for="pc-zoom">zoom</label><input id="pc-zoom" type="range" min="100" max="400" step="1" value="100" disabled aria-describedby="pc-zoom-value"><output id="pc-zoom-value" for="pc-zoom">1.0&times;</output></div>
 </figure>
 <figure>
-<figcaption>iphone<span class="meta"><span id="iphone-battery" class="battery" hidden></span><span id="iphone-state" class="state" role="status">connecting</span></span></figcaption>
+<figcaption><span class="name"><span>iphone</span><button type="button" class="remove" id="iphone-remove">remove</button></span><span class="meta"><span id="iphone-battery" class="battery" hidden></span><span id="iphone-state" class="state" role="status">connecting</span></span></figcaption>
 <div class="screen" id="iphone-screen"><span id="iphone-notice">connecting&hellip;</span><canvas id="iphone-feed" hidden aria-label="iphone live view"></canvas>
 <button type="button" class="expand" id="iphone-expand" aria-label="fullscreen iphone" title="fullscreen iphone">
 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -197,18 +197,10 @@ function wire(name){
   $(name+'-feed').onclick=toggle;
 }
 wire('pc');wire('iphone');
-// Tiles for paired extra cameras, built from the iphone tile's markup.
-function tile(cam,onRemove){
-  const name='cam-'+cam.id,figure=$('iphone-screen').parentElement.cloneNode(true);
-  figure.dataset.extra=cam.id;
-  for(const el of figure.querySelectorAll('[id]'))el.id=el.id.replace(/^iphone-/,name+'-');
-  const caption=figure.querySelector('figcaption'),state=caption.querySelector('.state'),meta=caption.querySelector('.meta');
-  const power=meta.querySelector('.battery');power.hidden=true;power.textContent='';power.className='battery';
-  caption.textContent='';
-  const left=document.createElement('span');left.className='name';
-  const title=document.createElement('span');title.textContent=cam.name;
-  const remove=document.createElement('button');remove.type='button';remove.className='remove';remove.textContent='remove';
+// Two-step remove: the first click asks, a second within 4 s confirms.
+function armRemove(remove,onRemove){
   let armed;
+  remove.disabled=false;remove.classList.remove('confirm');remove.textContent='remove';
   remove.onclick=()=>{
     if(!remove.classList.contains('confirm')){
       remove.classList.add('confirm');remove.textContent='remove?';
@@ -217,6 +209,26 @@ function tile(cam,onRemove){
     }
     clearTimeout(armed);remove.disabled=true;onRemove();
   };
+}
+// The original iphone slot can be retired once its phone is paired as an
+// added camera instead. Retiring hides its tile for every viewer.
+function showIphone(on){
+  $('iphone-screen').parentElement.hidden=!on;
+  if(on)ratios.iphone??=16/9;else{delete ratios.iphone;delete batteries.iphone}
+  layout();
+}
+// Tiles for paired extra cameras, built from the iphone tile's markup.
+function tile(cam,onRemove){
+  const name='cam-'+cam.id,figure=$('iphone-screen').parentElement.cloneNode(true);
+  figure.dataset.extra=cam.id;figure.hidden=false;
+  for(const el of figure.querySelectorAll('[id]'))el.id=el.id.replace(/^iphone-/,name+'-');
+  const caption=figure.querySelector('figcaption'),state=caption.querySelector('.state'),meta=caption.querySelector('.meta');
+  const power=meta.querySelector('.battery');power.hidden=true;power.textContent='';power.className='battery';
+  caption.textContent='';
+  const left=document.createElement('span');left.className='name';
+  const title=document.createElement('span');title.textContent=cam.name;
+  const remove=document.createElement('button');remove.type='button';remove.className='remove';
+  armRemove(remove,onRemove);
   left.append(title,remove);caption.append(left,meta);
   state.className='state';state.textContent='connecting';
   const canvas=figure.querySelector('canvas');canvas.hidden=true;canvas.setAttribute('aria-label',cam.name+' live view');
@@ -318,15 +330,22 @@ async function start(creds,remember,resumed=false){
   const current=session={stops:[],signedIn:false,failed:0,watchers:2,resumed,creds,drops:{}};
   current.onSignedIn=()=>{if(remember)save(creds)};
   current.drop=name=>{current.drops[name]?.();untile(name)};
-  let list=[];
+  let list=[],iphone=true;
   try{
     const res=await api(creds);
     if(res.status===403){if(session===current)out(resumed?'could not reconnect, sign in again':'check your access key');return}
-    if(res.ok)list=await res.json();
+    if(res.ok){const data=await res.json();list=Array.isArray(data)?data:data.cameras||[];iphone=data.iphone!==false}
   }catch{}
   if(session!==current)return;
+  showIphone(iphone);
+  if(!iphone)current.watchers=1;
+  armRemove($('iphone-remove'),async()=>{
+    try{const res=await api(creds,'DELETE','?id=iphone');if(!res.ok)throw 0}
+    catch{$('iphone-remove').disabled=false;$('iphone-remove').textContent='retry remove';return}
+    current.drops.iphone?.();showIphone(false);
+  });
   try{
-    await Promise.all([watch(current,'pc',creds.pc,creds.ticket,''),watch(current,'iphone',creds.iphone,creds.ticket,'/iphone'),
+    await Promise.all([watch(current,'pc',creds.pc,creds.ticket,''),iphone&&watch(current,'iphone',creds.iphone,creds.ticket,'/iphone'),
       ...list.map(cam=>watchExtra(current,cam))]);
   }catch{if(session===current)out('could not start camera viewer')}
 }
@@ -452,7 +471,7 @@ async function watch(current,name,{proof,video},ticket,path){
         if(ws.readyState===1)ws.send('proof:'+hex(sig));
       } else if(data==='busy'){reset('camera unavailable');ws.close()}
       else if(data==='offline')reset('waiting for '+labels[name]);
-      else if(data==='removed'){current.drop(name)}
+      else if(data==='removed'){if(name==='iphone'){current.drops.iphone?.();showIphone(false)}else current.drop(name)}
       else if(/^battery:\d{1,3}:[01]:\d{10,16}$/.test(data)){
         const [,level,charging,at]=data.split(':');
         batteries[name]={level:+level,charging:charging==='1',at:Math.min(+at,Date.now())};showBattery(name);
