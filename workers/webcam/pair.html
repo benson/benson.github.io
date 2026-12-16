@@ -2,7 +2,7 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>iphone camera · benson perry</title>
+<title>camera · benson perry</title>
 <style nonce="NONCE">
 *{box-sizing:border-box}
 body{margin:0;min-height:100vh;min-height:100svh;background:#101210;color:#f4f5f2;font:16px system-ui,sans-serif;display:grid;place-items:center;padding:20px}
@@ -13,9 +13,10 @@ video{width:100%;max-height:50vh;border-radius:12px;background:black}
 input,button{width:100%;height:50px;border-radius:10px;color:white;background:#212621;border:1px solid #4a524a;font:inherit;padding:0 12px;margin-bottom:12px}
 button{color:#161916;background:#edf2e8;font-weight:580}
 #status{color:#d3e2c6}
+.quiet{background:none;color:#c0c6bd;border-color:#4a524a;font-weight:450;height:42px;font-size:14px}
 </style>
 <main>
-<h1>iphone camera</h1>
+<h1>camera</h1>
 <video id="preview" muted autoplay playsinline hidden></video>
 <p id="status" role="status">use the rear camera for a live view. the camera turns on only while someone is watching.</p>
 <form id="start" method="post">
@@ -23,7 +24,8 @@ button{color:#161916;background:#edf2e8;font-weight:580}
 <button id="go">start camera</button>
 </form>
 <button id="stop" hidden>stop camera</button>
-<p>keep this page open, the phone unlocked and plugged in. set auto-lock to never if available.</p>
+<button id="forget" class="quiet" hidden>forget this pairing</button>
+<p>keep this page open, the device unlocked and plugged in. set auto-lock to never if available. on iphone, set settings → apps → safari → camera to allow so the camera can turn back on by itself.</p>
 </main>
 <script nonce="NONCE">
 const $=id=>document.getElementById(id), video=$('preview'), enc=new TextEncoder();
@@ -31,8 +33,16 @@ const statusText=t=>$('status').textContent=t;
 const hex=buf=>Array.from(new Uint8Array(buf),b=>b.toString(16).padStart(2,'0')).join('');
 const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
 let stream,ws,wake,until=0,scheduled,active=false,lastPong=0,epoch=0;
+// A pairing is either the original iphone code (32 hex) or id.code for a
+// camera added from the viewer. It is remembered on this device so the
+// page only needs a tap after a reload.
+const PAIRING=/^(?:([a-z0-9]{10})\.)?([a-f0-9]{32})$/;
+const remembered=()=>{try{return localStorage.getItem('webcam-pairing')||''}catch{return ''}};
+const remember=v=>{try{v?localStorage.setItem('webcam-pairing',v):localStorage.removeItem('webcam-pairing')}catch{}};
 const code=location.hash.slice(1);
 if(code){history.replaceState(null,'',location.pathname);$('code').value=code}
+else if(PAIRING.test(remembered())){$('code').value=remembered();$('code').hidden=true;$('forget').hidden=false;statusText('paired · tap start camera')}
+$('forget').onclick=()=>{remember('');$('code').value='';$('code').hidden=false;$('forget').hidden=true;statusText('pairing forgotten')};
 async function keepAwake(){
   try{if(active && navigator.wakeLock && (!wake || wake.released)) wake=await navigator.wakeLock.request('screen')}catch{}
 }
@@ -42,6 +52,7 @@ function stop(message){
   standby();
   if(wake)wake.release().catch(()=>{});wake=null;
   $('stop').hidden=true;$('start').hidden=false;$('go').disabled=false;
+  const saved=PAIRING.test(remembered());$('forget').hidden=!saved;$('code').hidden=saved;
   statusText(message);
 }
 $('stop').onclick=()=>stop('camera off');
@@ -78,8 +89,10 @@ function openCamera(run){
 }
 $('start').onsubmit=async e=>{
   e.preventDefault();
-  const secret=$('code').value.trim();
-  if(!/^[a-f0-9]{32}$/.test(secret))return statusText('check your pairing code');
+  const pairing=$('code').value.trim(),match=PAIRING.exec(pairing);
+  if(!match)return statusText('check your pairing code');
+  const [,camId,secret]=match;
+  const socketUrl='wss://bensonperry.com/webcam/'+(camId?'cam/'+camId:'iphone');
   const run=++epoch;
   $('go').disabled=true;
   try{
@@ -87,8 +100,8 @@ $('start').onsubmit=async e=>{
     const probe=await navigator.mediaDevices.getUserMedia(constraints);
     probe.getTracks().forEach(t=>t.stop());
     if(run!==epoch)return stop('camera off');
-    active=true;keepAwake();
-    $('start').hidden=true;$('stop').hidden=false;$('code').value='';
+    active=true;keepAwake();remember(pairing);
+    $('start').hidden=true;$('stop').hidden=false;$('forget').hidden=true;
     const derive=label=>crypto.subtle.digest('SHA-256',enc.encode(label+secret));
     const token=hex(await derive('host:'));
     const proof=await crypto.subtle.importKey('raw',await derive('proof:'),{name:'HMAC',hash:'SHA-256'},false,['sign']);
@@ -97,7 +110,7 @@ $('start').onsubmit=async e=>{
     function connect(){
       if(!active || run!==epoch)return;
       statusText('connecting…');
-      const s=ws=new WebSocket('wss://bensonperry.com/webcam/iphone',['room','host-'+token]);
+      const s=ws=new WebSocket(socketUrl,['room','host-'+token]);
       lastPong=Date.now();
       let opened=false,challenge='';
       function ask(){
@@ -141,7 +154,8 @@ $('start').onsubmit=async e=>{
         clearInterval(timer);
         if(ws!==s)return;
         until=0;ws=null;idleSoon();
-        if(e.code===4000)return stop('another iphone connected');
+        if(e.code===4000)return stop('another device took over this camera');
+        if(e.code===4001){remember('');$('code').value='';$('code').hidden=false;return stop('this camera was removed')}
         statusText(opened?'reconnecting…':'check pairing code or wi-fi · retrying…');
         scheduled=setTimeout(connect,5000);
       };
