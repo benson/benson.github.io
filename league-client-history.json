@@ -1,7 +1,21 @@
 {
   "schemaVersion": 1,
-  "capturedAt": "2026-12-17T00:44:10.041Z",
+  "capturedAt": "2026-12-17T01:01:09.451Z",
   "games": [
+    {
+      "gameId": "5700084626",
+      "startedAt": 1797468311391,
+      "queueId": 2400,
+      "gameMode": "KIWI",
+      "queue": "aram mayhem",
+      "champion": "Nunu",
+      "win": true,
+      "kills": 6,
+      "deaths": 10,
+      "assists": 30,
+      "damage": 28763,
+      "minutes": 15
+    },
     {
       "gameId": "5700076320",
       "startedAt": 1797467079820,
@@ -1387,20 +1401,6 @@
       "assists": 25,
       "damage": 42786,
       "minutes": 19
-    },
-    {
-      "gameId": "5676807428",
-      "startedAt": 1794265785428,
-      "queueId": 2400,
-      "gameMode": "KIWI",
-      "queue": "aram mayhem",
-      "champion": "Senna",
-      "win": false,
-      "kills": 8,
-      "deaths": 11,
-      "assists": 31,
-      "damage": 16494,
-      "minutes": 16
     }
   ]
 }
