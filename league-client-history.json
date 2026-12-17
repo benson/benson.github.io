@@ -1,7 +1,21 @@
 {
   "schemaVersion": 1,
-  "capturedAt": "2026-12-17T20:07:17.261Z",
+  "capturedAt": "2026-12-17T20:22:14.865Z",
   "games": [
+    {
+      "gameId": "5700551239",
+      "startedAt": 1797538073339,
+      "queueId": 2400,
+      "gameMode": "KIWI",
+      "queue": "aram mayhem",
+      "champion": "Nunu",
+      "win": false,
+      "kills": 7,
+      "deaths": 13,
+      "assists": 19,
+      "damage": 18098,
+      "minutes": 13
+    },
     {
       "gameId": "5700537662",
       "startedAt": 1797537122114,
@@ -1387,20 +1401,6 @@
       "assists": 13,
       "damage": 28790,
       "minutes": 17
-    },
-    {
-      "gameId": "5677392244",
-      "startedAt": 1794349870968,
-      "queueId": 2400,
-      "gameMode": "KIWI",
-      "queue": "aram mayhem",
-      "champion": "Brand",
-      "win": true,
-      "kills": 7,
-      "deaths": 16,
-      "assists": 26,
-      "damage": 30808,
-      "minutes": 20
     }
   ]
 }
