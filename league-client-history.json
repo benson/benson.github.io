@@ -1,7 +1,21 @@
 {
   "schemaVersion": 1,
-  "capturedAt": "2026-12-17T01:01:09.451Z",
+  "capturedAt": "2026-12-17T01:17:10.493Z",
   "games": [
+    {
+      "gameId": "5700102020",
+      "startedAt": 1797469337975,
+      "queueId": 2400,
+      "gameMode": "KIWI",
+      "queue": "aram mayhem",
+      "champion": "Vladimir",
+      "win": true,
+      "kills": 6,
+      "deaths": 12,
+      "assists": 20,
+      "damage": 34079,
+      "minutes": 14
+    },
     {
       "gameId": "5700084626",
       "startedAt": 1797468311391,
@@ -1387,20 +1401,6 @@
       "assists": 29,
       "damage": 29612,
       "minutes": 13
-    },
-    {
-      "gameId": "5677013506",
-      "startedAt": 1794282359171,
-      "queueId": 2400,
-      "gameMode": "KIWI",
-      "queue": "aram mayhem",
-      "champion": "Renekton",
-      "win": true,
-      "kills": 23,
-      "deaths": 10,
-      "assists": 25,
-      "damage": 42786,
-      "minutes": 19
     }
   ]
 }
