@@ -1,7 +1,21 @@
 {
   "schemaVersion": 1,
-  "capturedAt": "2026-12-18T19:25:17.398Z",
+  "capturedAt": "2026-12-18T19:53:16.674Z",
   "games": [
+    {
+      "gameId": "5701125889",
+      "startedAt": 1797622054541,
+      "queueId": 2400,
+      "gameMode": "KIWI",
+      "queue": "aram mayhem",
+      "champion": "Malphite",
+      "win": false,
+      "kills": 13,
+      "deaths": 18,
+      "assists": 35,
+      "damage": 75439,
+      "minutes": 25
+    },
     {
       "gameId": "5701113210",
       "startedAt": 1797620340687,
@@ -1387,20 +1401,6 @@
       "assists": 14,
       "damage": 39035,
       "minutes": 16
-    },
-    {
-      "gameId": "5678293998",
-      "startedAt": 1794458702578,
-      "queueId": 2400,
-      "gameMode": "KIWI",
-      "queue": "aram mayhem",
-      "champion": "Twitch",
-      "win": false,
-      "kills": 0,
-      "deaths": 2,
-      "assists": 1,
-      "damage": 764,
-      "minutes": 7
     }
   ]
 }
