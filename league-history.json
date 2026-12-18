@@ -1,6 +1,20 @@
 {
-  "blurb": "played 21 aram mayhem games in the last week, went 11-10",
+  "blurb": "played 22 aram mayhem games in the last week, went 12-10",
   "recent": [
+    {
+      "gameId": "5701142784",
+      "startedAt": 1797624191820,
+      "queueId": 2400,
+      "gameMode": "KIWI",
+      "queue": "aram mayhem",
+      "champion": "Alistar",
+      "win": true,
+      "kills": 18,
+      "deaths": 13,
+      "assists": 32,
+      "damage": 74077,
+      "minutes": 17
+    },
     {
       "gameId": "5701125889",
       "startedAt": 1797622054541,
@@ -55,20 +69,6 @@
       "deaths": 19,
       "assists": 12,
       "damage": 74910,
-      "minutes": 22
-    },
-    {
-      "gameId": "5700552452",
-      "startedAt": 1797539068018,
-      "queueId": 2400,
-      "gameMode": "KIWI",
-      "queue": "aram mayhem",
-      "champion": "Hecarim",
-      "win": false,
-      "kills": 8,
-      "deaths": 21,
-      "assists": 29,
-      "damage": 27176,
       "minutes": 22
     }
   ],
