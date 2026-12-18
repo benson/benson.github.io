@@ -1,7 +1,21 @@
 {
   "schemaVersion": 1,
-  "capturedAt": "2026-12-18T20:21:19.179Z",
+  "capturedAt": "2026-12-18T20:45:18.727Z",
   "games": [
+    {
+      "gameId": "5701139437",
+      "startedAt": 1797625340915,
+      "queueId": 2400,
+      "gameMode": "KIWI",
+      "queue": "aram mayhem",
+      "champion": "Jax",
+      "win": true,
+      "kills": 7,
+      "deaths": 15,
+      "assists": 22,
+      "damage": 17230,
+      "minutes": 16
+    },
     {
       "gameId": "5701142784",
       "startedAt": 1797624191820,
@@ -1387,20 +1401,6 @@
       "assists": 36,
       "damage": 40632,
       "minutes": 19
-    },
-    {
-      "gameId": "5679069615",
-      "startedAt": 1794592314960,
-      "queueId": 2400,
-      "gameMode": "KIWI",
-      "queue": "aram mayhem",
-      "champion": "Ziggs",
-      "win": true,
-      "kills": 10,
-      "deaths": 12,
-      "assists": 33,
-      "damage": 50454,
-      "minutes": 24
     }
   ]
 }
