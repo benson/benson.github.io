@@ -1,7 +1,21 @@
 {
   "schemaVersion": 1,
-  "capturedAt": "2026-12-18T18:38:16.871Z",
+  "capturedAt": "2026-12-18T18:58:28.497Z",
   "games": [
+    {
+      "gameId": "5701108824",
+      "startedAt": 1797619153938,
+      "queueId": 2400,
+      "gameMode": "KIWI",
+      "queue": "aram mayhem",
+      "champion": "Senna",
+      "win": true,
+      "kills": 6,
+      "deaths": 9,
+      "assists": 38,
+      "damage": 24348,
+      "minutes": 18
+    },
     {
       "gameId": "5700573766",
       "startedAt": 1797540758759,
@@ -1387,20 +1401,6 @@
       "assists": 23,
       "damage": 23934,
       "minutes": 20
-    },
-    {
-      "gameId": "5677887678",
-      "startedAt": 1794418554515,
-      "queueId": 2400,
-      "gameMode": "KIWI",
-      "queue": "aram mayhem",
-      "champion": "Hecarim",
-      "win": false,
-      "kills": 10,
-      "deaths": 15,
-      "assists": 10,
-      "damage": 28741,
-      "minutes": 15
     }
   ]
 }
