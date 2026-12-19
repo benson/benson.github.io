@@ -405,21 +405,6 @@
     "extraSheetLabel": "the list / special guests"
   },
   {
-    "code": "mb2",
-    "name": "Mystery Booster 2",
-    "released": "2024-08-02",
-    "boosterTypes": [
-      "play"
-    ],
-    "defaultBoosterType": "play",
-    "limitedBoosterType": "draft",
-    "limitedLabel": "draft booster",
-    "mtgjsonBoosterTypes": [
-      "draft"
-    ],
-    "extraSheetLabel": null
-  },
-  {
     "code": "blb",
     "name": "Bloomburrow",
     "released": "2024-08-02",
@@ -441,6 +426,21 @@
       "value"
     ],
     "extraSheetLabel": "the list / special guests"
+  },
+  {
+    "code": "mb2",
+    "name": "Mystery Booster 2",
+    "released": "2024-08-02",
+    "boosterTypes": [
+      "play"
+    ],
+    "defaultBoosterType": "play",
+    "limitedBoosterType": "draft",
+    "limitedLabel": "draft booster",
+    "mtgjsonBoosterTypes": [
+      "draft"
+    ],
+    "extraSheetLabel": null
   },
   {
     "code": "acr",
@@ -3207,8 +3207,8 @@
     "extraSheetLabel": null
   },
   {
-    "code": "rin",
-    "name": "Rinascimento",
+    "code": "ren",
+    "name": "Renaissance",
     "released": "1995-08-01",
     "boosterTypes": [
       "play"
@@ -3222,8 +3222,8 @@
     "extraSheetLabel": null
   },
   {
-    "code": "ren",
-    "name": "Renaissance",
+    "code": "rin",
+    "name": "Rinascimento",
     "released": "1995-08-01",
     "boosterTypes": [
       "play"
