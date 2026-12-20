@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#fafafa" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#111112" media="(prefers-color-scheme: dark)">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="launch">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="launch-clerk-publishable-key" content="pk_live_Y2xlcmsuYmVuc29ucGVycnkuY29tJA">
+  <meta name="launch-api" content="https://launch-api.bensonperry.com">
+  <title>launch</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="icon.svg">
+  <link rel="apple-touch-icon" href="icon-180.png">
+  <link rel="stylesheet" href="launch.css?v=1">
+</head>
+<body>
+  <main>
+    <form id="search-form" class="search" role="search" autocomplete="off">
+      <input id="q" type="search" inputmode="search" enterkeyhint="go" placeholder="search" aria-label="search projects" autocapitalize="off" autocorrect="off" spellcheck="false" autofocus>
+      <button id="edit-toggle" type="button" class="quiet" hidden>edit</button>
+    </form>
+
+    <p id="status" class="status" role="status"></p>
+
+    <ul id="list" class="list"></ul>
+
+    <section id="editor" class="editor" hidden>
+      <h2>add a link</h2>
+      <form id="add-form">
+        <label>name <input name="name" required autocapitalize="off"></label>
+        <label>url <input name="url" required inputmode="url" autocapitalize="off" placeholder="/webcam or https://…"></label>
+        <label>aliases <input name="aliases" autocapitalize="off" placeholder="wc, cam"></label>
+        <button type="submit">add</button>
+      </form>
+      <h2>hidden</h2>
+      <ul id="hidden-list" class="list compact"></ul>
+      <p class="account"><button id="sign-out" type="button" class="quiet">sign out</button></p>
+    </section>
+
+    <div id="signed-out" class="signed-out" hidden>
+      <p>sign in to see your launcher.</p>
+      <button id="sign-in" type="button">sign in</button>
+    </div>
+  </main>
+
+  <script src="rank.js?v=1"></script>
+  <script src="app.js?v=1"></script>
+</body>
+</html>

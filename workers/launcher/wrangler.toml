@@ -1,0 +1,20 @@
+name = "launcher"
+main = "worker.js"
+compatibility_date = "2024-12-01"
+workers_dev = false
+preview_urls = false
+
+[[routes]]
+pattern = "launch-api.bensonperry.com"
+custom_domain = true
+
+[vars]
+CLERK_ISSUER = "https://clerk.bensonperry.com"
+
+# KV namespace "launcher"
+[[kv_namespaces]]
+binding = "LAUNCH"
+id = "484dcffcb4394e0bb05969b524e6c2cc"
+
+# Secrets (wrangler secret put):
+#   CLAIM_CODE  one-time code used by /launch/?claim=<code> to set the owner

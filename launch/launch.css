@@ -1,0 +1,102 @@
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  color-scheme: light dark;
+  --paper: #fafafa;
+  --ink: #000;
+  --soft: #767676;
+  --line: #e2e2e2;
+  --hover: #efefef;
+  --accent: #000;
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #111112;
+    --ink: #ececec;
+    --soft: #96969b;
+    --line: #2a2a2e;
+    --hover: #1d1d20;
+    --accent: #ececec;
+  }
+}
+
+html, body { background: var(--paper); color: var(--ink); }
+
+body {
+  min-height: 100dvh;
+  padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  -webkit-text-size-adjust: 100%;
+}
+
+main { max-width: 560px; margin: 0 auto; }
+
+.search {
+  position: sticky;
+  top: 0;
+  display: flex;
+  gap: 8px;
+  padding: 8px 0;
+  background: var(--paper);
+  z-index: 1;
+}
+
+input, button { font: inherit; color: inherit; }
+
+/* 16px+ keeps iOS from zooming the page when the field is focused */
+#q {
+  flex: 1;
+  font-size: 18px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: transparent;
+  outline: none;
+  -webkit-appearance: none;
+  appearance: none;
+}
+#q:focus { border-color: var(--soft); }
+
+button {
+  font-size: 15px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: transparent;
+  cursor: pointer;
+}
+button.quiet { border-color: transparent; color: var(--soft); }
+
+.status { color: var(--soft); font-size: 14px; min-height: 1em; padding: 4px 2px; overflow-wrap: anywhere; }
+.status:empty { display: none; }
+
+.list { list-style: none; }
+.list li { border-bottom: 1px solid var(--line); display: flex; align-items: center; }
+.list a {
+  flex: 1;
+  display: block;
+  padding: 14px 4px;
+  min-height: 52px;
+  color: inherit;
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.list a:active, .list li.top a { background: var(--hover); }
+.list .name { font-size: 17px; }
+.list .pin { color: var(--soft); font-size: 12px; margin-left: 6px; }
+.list .where { display: block; color: var(--soft); font-size: 12px; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.list .actions { display: flex; gap: 2px; }
+.list .actions button { padding: 8px 10px; font-size: 13px; border-color: transparent; color: var(--soft); }
+
+.list.compact a { padding: 10px 4px; min-height: 0; }
+
+.editor { margin-top: 28px; }
+.editor h2 { font-size: 13px; font-weight: normal; color: var(--soft); margin: 20px 0 8px; }
+.editor form { display: grid; gap: 10px; }
+.editor label { display: grid; gap: 4px; font-size: 13px; color: var(--soft); }
+.editor input { font-size: 16px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: var(--ink); }
+.editor .account { margin-top: 24px; }
+
+.signed-out { padding: 48px 4px; display: grid; gap: 16px; justify-items: start; }
