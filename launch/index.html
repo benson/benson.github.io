@@ -10,10 +10,8 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="launch">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <meta name="launch-clerk-publishable-key" content="pk_live_Y2xlcmsuYmVuc29ucGVycnkuY29tJA">
-  <meta name="launch-api" content="https://launch-api.bensonperry.com">
   <title>launch</title>
-  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="manifest" href="manifest.webmanifest" crossorigin="use-credentials">
   <link rel="icon" type="image/svg+xml" href="icon.svg">
   <link rel="apple-touch-icon" href="icon-180.png">
   <link rel="stylesheet" href="launch.css?v=2">
@@ -22,7 +20,7 @@
   <main>
     <form id="search-form" class="search" role="search" autocomplete="off">
       <input id="q" type="search" inputmode="search" enterkeyhint="go" placeholder="search" aria-label="search projects" autocapitalize="off" autocorrect="off" spellcheck="false" autofocus>
-      <button id="edit-toggle" type="button" class="quiet" hidden>edit</button>
+      <button id="edit-toggle" type="button" class="quiet">edit</button>
     </form>
 
     <p id="status" class="status" role="status"></p>
@@ -43,12 +41,11 @@
     </section>
 
     <div id="signed-out" class="signed-out" hidden>
-      <p>sign in to see your launcher.</p>
-      <button id="sign-in" type="button">sign in</button>
+      <button id="sign-in" type="button">sign in again</button>
     </div>
   </main>
 
-  <script src="rank.js?v=1"></script>
-  <script src="app.js?v=1"></script>
+  <script src="rank.js?v=2"></script>
+  <script src="app.js?v=2"></script>
 </body>
 </html>

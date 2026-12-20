@@ -70,76 +70,77 @@ async function signer() {
   const b64 = obj => Buffer.from(JSON.stringify(obj)).toString('base64url');
   async function sign(claims) {
     const head = b64({ alg: 'RS256', kid: 'k1', typ: 'JWT' });
-    const body = b64({ iss: 'https://clerk.test', exp: Math.floor(Date.now() / 1000) + 60, azp: 'https://bensonperry.com', ...claims });
+    const body = b64({ iss: 'https://team.cloudflareaccess.com', aud: ['aud123'], exp: Math.floor(Date.now() / 1000) + 60, email: 'me@example.com', ...claims });
     const sig = await crypto.subtle.sign('RSASSA-PKCS1-v1_5', privateKey, Buffer.from(head + '.' + body));
     return head + '.' + body + '.' + Buffer.from(sig).toString('base64url');
   }
-  const fetchJwks = async () => ({ ok: true, json: async () => ({ keys: [jwk] }) });
-  return { sign, fetchJwks };
+  const fetchCerts = async url => {
+    assert.equal(url, 'https://team.cloudflareaccess.com/cdn-cgi/access/certs');
+    return { ok: true, json: async () => ({ keys: [jwk] }) };
+  };
+  return { sign, fetchCerts };
 }
 
-function req(method, p, tokenValue, body) {
-  return new Request('https://launch-api.test' + p, {
+function req(method, p, token, body, { cookie = false } = {}) {
+  const headers = { 'Content-Type': 'application/json' };
+  if (token && cookie) headers.Cookie = 'other=1; CF_Authorization=' + token;
+  else if (token) headers['Cf-Access-Jwt-Assertion'] = token;
+  return new Request('https://bensonperry.com/launch/api' + p, {
     method,
-    headers: { Authorization: 'Bearer ' + tokenValue, Origin: 'https://bensonperry.com', 'Content-Type': 'application/json' },
+    headers,
     body: body ? JSON.stringify(body) : undefined,
   });
 }
 
-test('worker: claim once, then only the owner can read and write', async () => {
+const baseEnv = () => ({
+  ACCESS_TEAM_DOMAIN: 'team.cloudflareaccess.com',
+  ACCESS_AUD: 'aud123',
+  LAUNCH: memoryKv({ items: JSON.stringify(items) }),
+});
+
+test('worker: a valid Access token can read, record opens and save the list', async () => {
   const { handle } = await loadWorker();
-  const { sign, fetchJwks } = await signer();
-  const env = { CLERK_ISSUER: 'https://clerk.test', CLAIM_CODE: 'secret', LAUNCH: memoryKv({ items: JSON.stringify(items) }) };
-  const deps = { fetch: fetchJwks };
-  const me = await sign({ sub: 'user_me' });
-  const other = await sign({ sub: 'user_other' });
+  const { sign, fetchCerts } = await signer();
+  const env = baseEnv();
+  const deps = { fetch: fetchCerts };
+  const token = await sign({});
 
-  let res = await handle(req('GET', '/state', me), env, {}, deps);
-  assert.equal(res.status, 403);
-  assert.equal((await res.json()).error, 'unclaimed');
-
-  res = await handle(req('POST', '/claim', other, { code: 'wrong' }), env, {}, deps);
-  assert.equal(res.status, 403);
-
-  res = await handle(req('POST', '/claim', me, { code: 'secret' }), env, {}, deps);
-  assert.equal(res.status, 200);
-
-  res = await handle(req('POST', '/claim', other, { code: 'secret' }), env, {}, deps);
-  assert.equal(res.status, 409);
-
-  res = await handle(req('GET', '/state', other), env, {}, deps);
-  assert.equal(res.status, 403);
-
-  res = await handle(req('GET', '/state', me), env, {}, deps);
+  let res = await handle(req('GET', '/state', token), env, {}, deps);
   assert.equal(res.status, 200);
   assert.equal((await res.json()).items.length, items.length);
 
-  res = await handle(req('POST', '/open', me, { id: 'webcam' }), env, {}, deps);
+  res = await handle(req('GET', '/state', token, null, { cookie: true }), env, {}, deps);
+  assert.equal(res.status, 200);
+
+  res = await handle(req('POST', '/open', token, { id: 'webcam' }), env, {}, deps);
   assert.equal((await res.json()).usage.count, 1);
 
-  res = await handle(req('PUT', '/items', me, { items: [{ id: 'a', name: 'a', url: 'javascript:alert(1)' }] }), env, {}, deps);
+  res = await handle(req('PUT', '/items', token, { items: [{ id: 'a', name: 'a', url: 'javascript:alert(1)' }] }), env, {}, deps);
   assert.equal(res.status, 400);
 
-  res = await handle(req('PUT', '/items', me, { items: [{ id: 'a', name: 'a', url: '/a', pinned: true }] }), env, {}, deps);
+  res = await handle(req('PUT', '/items', token, { items: [{ id: 'a', name: 'a', url: '/a', pinned: true }] }), env, {}, deps);
   assert.equal(res.status, 200);
   assert.deepEqual(JSON.parse(env.LAUNCH.data.get('items')), [{ id: 'a', name: 'a', url: '/a', aliases: [], pinned: true }]);
 });
 
-test('worker: rejects bad or foreign tokens', async () => {
+test('worker: refuses requests that did not come through the right Access app', async () => {
   const { handle } = await loadWorker();
-  const { sign, fetchJwks } = await signer();
-  const env = { CLERK_ISSUER: 'https://clerk.test', LAUNCH: memoryKv({ owner: 'user_me' }) };
-  const deps = { fetch: fetchJwks };
+  const { sign, fetchCerts } = await signer();
+  const env = baseEnv();
+  const deps = { fetch: fetchCerts };
 
-  let res = await handle(req('GET', '/state', 'not-a-token'), env, {}, deps);
-  assert.equal(res.status, 401);
+  for (const token of [
+    '',
+    'not-a-token',
+    await sign({ aud: ['other-app'] }),
+    await sign({ iss: 'https://evil.cloudflareaccess.com' }),
+    await sign({ exp: 1 }),
+  ]) {
+    const res = await handle(req('GET', '/state', token), env, {}, deps);
+    assert.equal(res.status, 401);
+  }
 
-  res = await handle(req('GET', '/state', await sign({ sub: 'user_me', iss: 'https://evil.test' })), env, {}, deps);
-  assert.equal(res.status, 401);
-
-  res = await handle(req('GET', '/state', await sign({ sub: 'user_me', azp: 'https://evil.test' })), env, {}, deps);
-  assert.equal(res.status, 401);
-
-  res = await handle(req('GET', '/state', await sign({ sub: 'user_me', exp: 1 })), env, {}, deps);
+  const tampered = (await sign({})).replace(/\.([^.]+)\./, (m, body) => '.' + Buffer.from(JSON.stringify({ ...JSON.parse(Buffer.from(body, 'base64url')), email: 'x@y.z' })).toString('base64url') + '.');
+  const res = await handle(req('GET', '/state', tampered), env, {}, deps);
   assert.equal(res.status, 401);
 });

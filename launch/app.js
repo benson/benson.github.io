@@ -1,7 +1,6 @@
 (() => {
   const { rank } = window.LaunchRank;
-  const API = document.querySelector('meta[name="launch-api"]').content;
-  const PUBLISHABLE_KEY = document.querySelector('meta[name="launch-clerk-publishable-key"]').content;
+  const API = '/launch/api';
   const CACHE_KEY = 'launch-state-v1';
 
   const $ = id => document.getElementById(id);
@@ -12,7 +11,6 @@
   const editToggle = $('edit-toggle');
   const signedOut = $('signed-out');
 
-  let clerk = null;
   let state = loadCache();
   let editing = false;
   let loadedOnce = false;
@@ -74,8 +72,8 @@
     where.textContent = item.desc ? shortWhere(item.url) + ' · ' + item.desc : shortWhere(item.url);
     a.append(where);
     a.addEventListener('click', ev => {
-      if (editing) { ev.preventDefault(); return; }
       ev.preventDefault();
+      if (editing) return;
       open(item);
     });
     li.append(a);
@@ -128,18 +126,22 @@
 
   // ---------- api ----------
 
-  async function token() {
-    if (!clerk?.session) return null;
-    return clerk.session.getToken();
-  }
-
   async function api(path, options = {}) {
-    const t = await token();
-    if (!t) throw Object.assign(new Error('signed out'), { code: 'signed_out' });
-    const res = await fetch(API + path, {
-      ...options,
-      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + t, ...(options.headers || {}) },
-    });
+    let res;
+    try {
+      res = await fetch(API + path, {
+        ...options,
+        credentials: 'same-origin',
+        redirect: 'manual',
+        headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
+      });
+    } catch (err) {
+      throw Object.assign(new Error('offline'), { code: 'offline' });
+    }
+    // Access answers an expired session with a redirect to its login page.
+    if (res.type === 'opaqueredirect' || res.status === 401 || res.status === 403) {
+      throw Object.assign(new Error('signed out'), { code: 'signed_out' });
+    }
     const body = await res.json().catch(() => ({}));
     if (!res.ok) throw Object.assign(new Error(body.error || 'request failed'), { code: body.error, status: res.status });
     return body;
@@ -151,26 +153,12 @@
       state = { items: body.items || [], usage: body.usage || {} };
       loadedOnce = true;
       statusEl.dataset.sticky = '';
+      signedOut.hidden = true;
       saveCache();
-      editToggle.hidden = false;
       render();
     } catch (err) {
-      if (err.code === 'unclaimed') return tryClaim();
-      if (err.code === 'not_owner') return sticky('this account is not the launcher owner.');
       if (err.code === 'signed_out') return showSignedOut();
       sticky(state.items.length ? 'offline, showing the saved list.' : 'could not load: ' + err.message);
-    }
-  }
-
-  async function tryClaim() {
-    const code = new URLSearchParams(location.search).get('claim');
-    if (!code) return sticky('this launcher has no owner yet. open the setup link to claim it.');
-    try {
-      await api('/claim', { method: 'POST', body: JSON.stringify({ code }) });
-      history.replaceState(null, '', location.pathname);
-      await refresh();
-    } catch (err) {
-      sticky('claim failed: ' + err.message);
     }
   }
 
@@ -213,78 +201,35 @@
 
   // ---------- opening ----------
 
-  async function open(item) {
+  function open(item) {
     const usage = state.usage[item.id] || { count: 0 };
     state.usage[item.id] = { last: Date.now(), count: (usage.count || 0) + 1 };
     saveCache();
-    try {
-      // Record the open, but never hold up navigation for long.
-      const t = await Promise.race([token(), new Promise(r => setTimeout(() => r(null), 400))]);
-      if (t) {
-        fetch(API + '/open', {
-          method: 'POST',
-          keepalive: true,
-          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + t },
-          body: JSON.stringify({ id: item.id }),
-        }).catch(() => {});
-      }
-    } catch {}
+    fetch(API + '/open', {
+      method: 'POST',
+      keepalive: true,
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: item.id }),
+    }).catch(() => {});
     q.value = '';
     location.href = absoluteUrl(item.url);
   }
 
   // ---------- auth ----------
-
-  function loadScript(src) {
-    return new Promise((resolve, reject) => {
-      const s = document.createElement('script');
-      s.src = src;
-      s.async = true;
-      s.crossOrigin = 'anonymous';
-      s.dataset.clerkPublishableKey = PUBLISHABLE_KEY;
-      s.onload = resolve;
-      s.onerror = () => reject(new Error('failed to load ' + src));
-      document.head.append(s);
-    });
-  }
-
-  function clerkDomain() {
-    return atob(PUBLISHABLE_KEY.split('_')[2]).slice(0, -1);
-  }
-
-  async function initClerk() {
-    const domain = clerkDomain();
-    await loadScript(`https://${domain}/npm/@clerk/ui@1/dist/ui.browser.js`);
-    await loadScript(`https://${domain}/npm/@clerk/clerk-js@6/dist/clerk.browser.js`);
-    let c = window.Clerk;
-    if (typeof c === 'function') c = new c(PUBLISHABLE_KEY);
-    await c.load({ publishableKey: PUBLISHABLE_KEY, ui: { ClerkUI: window.__internal_ClerkUICtor } });
-    clerk = c;
-    let wasSignedIn = !!clerk.user;
-    clerk.addListener(() => {
-      const signedIn = !!clerk.user;
-      if (signedIn && !wasSignedIn) { signedOut.hidden = true; refresh(); }
-      if (!signedIn && wasSignedIn) showSignedOut();
-      wasSignedIn = signedIn;
-    });
-    if (clerk.user) refresh();
-    else showSignedOut();
-  }
+  // Cloudflare Access guards this page. Signing in again is a full page load,
+  // which sends Access's login page when the session has ended.
 
   function showSignedOut() {
-    state = { items: [], usage: {} };
-    try { localStorage.removeItem(CACHE_KEY); } catch {}
-    editToggle.hidden = true;
-    setEditing(false);
-    render();
     signedOut.hidden = false;
+    sticky('your sign-in has ended.');
   }
 
-  $('sign-in').addEventListener('click', () => {
-    clerk?.openSignIn({ forceRedirectUrl: location.href, signUpForceRedirectUrl: location.href });
+  $('sign-in').addEventListener('click', () => location.reload());
+  $('sign-out').addEventListener('click', () => {
+    try { localStorage.removeItem(CACHE_KEY); } catch {}
+    location.href = '/cdn-cgi/access/logout';
   });
-
-  $('sign-out').addEventListener('click', () => clerk?.signOut({ redirectUrl: location.pathname }));
 
   // ---------- editing ----------
 
@@ -328,12 +273,12 @@
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') {
       focusSearch();
-      if (clerk?.user) refresh();
+      refresh();
     }
   });
   window.addEventListener('pageshow', () => { q.value = ''; render(); focusSearch(); });
 
   render();
   focusSearch();
-  initClerk().catch(err => sticky('sign-in failed to load: ' + err.message));
+  refresh();
 })();

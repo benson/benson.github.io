@@ -1,19 +1,20 @@
 # launcher
 
 API for `bensonperry.com/launch/`, a home-screen launcher for Benson's projects.
-The static page holds no links; this Worker serves them from KV to the owner's
-Clerk account only.
+The static page holds no links; this Worker serves them from KV.
 
-- Domain: `launch-api.bensonperry.com` (custom domain)
-- KV: `LAUNCH` (keys `items`, `usage`, `owner`)
-- Secret: `CLAIM_CODE`, used once by `/launch/?claim=<code>` to set the owner
+Cloudflare Access app "launch" protects `bensonperry.com/launch` (page and API),
+allows only Benson's Google account, and keeps sessions for a month. The Worker
+runs on `bensonperry.com/launch/api/*` and verifies the Access JWT (issuer =
+team domain, audience = `ACCESS_AUD`) on every request.
+
+- KV: `LAUNCH` (keys `items`, `usage`)
 
 Deploy:
 
 ```sh
 cd workers/launcher
 npx wrangler deploy
-npx wrangler secret put CLAIM_CODE
 npx wrangler kv key put --binding LAUNCH --remote items --path <seed.json>
 ```
 
