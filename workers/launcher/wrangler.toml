@@ -11,8 +11,8 @@ zone_name = "bensonperry.com"
 
 [vars]
 # Cloudflare Access app "launch" protecting bensonperry.com/launch
-ACCESS_TEAM_DOMAIN = "REPLACE_TEAM.cloudflareaccess.com"
-ACCESS_AUD = "REPLACE_AUD"
+ACCESS_TEAM_DOMAIN = "perryfamilytools.cloudflareaccess.com"
+ACCESS_AUD = "04e983b086a2f7b41a4f44f9932ff3a0c602a5b4791840089ddfd40861ee108e"
 
 # KV namespace "launcher"
 [[kv_namespaces]]
