@@ -1,43 +1,26 @@
 // Launcher API for bensonperry.com/launch/.
 //
-// The static page on GitHub Pages holds no project links. It signs in with
-// Clerk and calls this Worker, which only answers the owner's Clerk account.
-// The list of links and the open history live in KV.
+// The static page on GitHub Pages holds no project links. Cloudflare Access
+// guards bensonperry.com/launch/* (page and API) and only lets Benson in. This
+// Worker runs on bensonperry.com/launch/api/* and checks the Access JWT that
+// Access adds to every request it lets through, so a request that skipped
+// Access is refused. The list of links and the open history live in KV.
 //
-// Routes (all JSON):
+// Routes (all JSON, under /launch/api):
 //   GET  /state           -> { items, usage }
 //   POST /open  {id}      -> records that an item was opened
 //   PUT  /items {items}   -> replaces the list (edit mode)
-//   POST /claim {code}    -> one-time: makes the caller the owner when no
-//                            owner is set yet and code matches CLAIM_CODE
 
-const ALLOWED_ORIGINS = ['https://bensonperry.com'];
+const API_PREFIX = '/launch/api';
 const MAX_ITEMS = 300;
-const JWKS_TTL_MS = 60 * 60 * 1000;
+const CERTS_TTL_MS = 60 * 60 * 1000;
 
-let jwksCache = { at: 0, keys: [] };
+let certsCache = { at: 0, keys: [] };
 
-function corsHeaders(request, env) {
-  const origin = request.headers.get('Origin') || '';
-  const allowed = allowedOrigins(env).includes(origin) ? origin : ALLOWED_ORIGINS[0];
-  return {
-    'Access-Control-Allow-Origin': allowed,
-    'Access-Control-Allow-Methods': 'GET, POST, PUT, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
-    'Access-Control-Max-Age': '86400',
-    Vary: 'Origin',
-  };
-}
-
-function allowedOrigins(env) {
-  const extra = String(env.EXTRA_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean);
-  return ALLOWED_ORIGINS.concat(extra);
-}
-
-function json(request, env, body, status = 200) {
+function json(body, status = 200) {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...corsHeaders(request, env) },
+    headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
   });
 }
 
@@ -54,18 +37,31 @@ function b64urlToJson(input) {
   return JSON.parse(new TextDecoder().decode(b64urlToBytes(input)));
 }
 
-async function getJwks(env, fetchImpl, force = false) {
-  if (!force && jwksCache.keys.length && Date.now() - jwksCache.at < JWKS_TTL_MS) return jwksCache.keys;
-  const res = await fetchImpl(env.CLERK_ISSUER.replace(/\/$/, '') + '/.well-known/jwks.json');
-  if (!res.ok) throw new Error('could not load signing keys');
-  const body = await res.json();
-  jwksCache = { at: Date.now(), keys: body.keys || [] };
-  return jwksCache.keys;
+function teamOrigin(env) {
+  return 'https://' + String(env.ACCESS_TEAM_DOMAIN || '').replace(/^https?:\/\//, '').replace(/\/$/, '');
 }
 
-async function verifyClerkJwt(token, env, fetchImpl = fetch) {
+async function getCerts(env, fetchImpl, force = false) {
+  if (!force && certsCache.keys.length && Date.now() - certsCache.at < CERTS_TTL_MS) return certsCache.keys;
+  const res = await fetchImpl(teamOrigin(env) + '/cdn-cgi/access/certs');
+  if (!res.ok) throw new Error('could not load Access signing keys');
+  const body = await res.json();
+  certsCache = { at: Date.now(), keys: body.keys || [] };
+  return certsCache.keys;
+}
+
+function accessToken(request) {
+  const header = request.headers.get('Cf-Access-Jwt-Assertion');
+  if (header) return header;
+  const cookie = request.headers.get('Cookie') || '';
+  const match = cookie.match(/(?:^|;\s*)CF_Authorization=([^;]+)/);
+  return match ? match[1] : '';
+}
+
+async function verifyAccessJwt(token, env, fetchImpl = fetch) {
+  if (!env.ACCESS_TEAM_DOMAIN || !env.ACCESS_AUD) throw new Error('access is not configured');
   const parts = String(token || '').split('.');
-  if (parts.length !== 3) throw new Error('invalid token');
+  if (parts.length !== 3) throw new Error('missing or invalid Access token');
   const header = b64urlToJson(parts[0]);
   const payload = b64urlToJson(parts[1]);
   if (header.alg !== 'RS256') throw new Error('unsupported token algorithm');
@@ -73,20 +69,21 @@ async function verifyClerkJwt(token, env, fetchImpl = fetch) {
   const now = Math.floor(Date.now() / 1000);
   if (!payload.exp || payload.exp < now - 5) throw new Error('token expired');
   if (payload.nbf && payload.nbf > now + 5) throw new Error('token not active');
-  if (String(payload.iss || '') !== env.CLERK_ISSUER) throw new Error('token issuer is not allowed');
-  if (payload.azp && !allowedOrigins(env).includes(payload.azp)) throw new Error('token origin is not allowed');
+  if (String(payload.iss || '') !== teamOrigin(env)) throw new Error('token issuer is not allowed');
+  const aud = Array.isArray(payload.aud) ? payload.aud : [payload.aud];
+  if (!aud.includes(env.ACCESS_AUD)) throw new Error('token audience is not allowed');
 
-  let keys = await getJwks(env, fetchImpl);
+  let keys = await getCerts(env, fetchImpl);
   let jwk = keys.find(k => k.kid === header.kid);
   if (!jwk) {
-    keys = await getJwks(env, fetchImpl, true);
+    keys = await getCerts(env, fetchImpl, true);
     jwk = keys.find(k => k.kid === header.kid);
   }
   if (!jwk) throw new Error('unknown signing key');
 
   const key = await crypto.subtle.importKey(
     'jwk',
-    jwk,
+    { kty: jwk.kty, n: jwk.n, e: jwk.e, alg: 'RS256', ext: true },
     { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' },
     false,
     ['verify']
@@ -94,8 +91,7 @@ async function verifyClerkJwt(token, env, fetchImpl = fetch) {
   const signed = new TextEncoder().encode(parts[0] + '.' + parts[1]);
   const ok = await crypto.subtle.verify('RSASSA-PKCS1-v1_5', key, b64urlToBytes(parts[2]), signed);
   if (!ok) throw new Error('invalid token signature');
-  if (!payload.sub) throw new Error('token missing subject');
-  return { userId: String(payload.sub) };
+  return { email: String(payload.email || ''), sub: String(payload.sub || '') };
 }
 
 async function readJson(env, key, fallback) {
@@ -129,61 +125,44 @@ function cleanItems(input) {
 
 async function handle(request, env, ctx, deps = {}) {
   const fetchImpl = deps.fetch || fetch;
-  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: corsHeaders(request, env) });
-
   const url = new URL(request.url);
-  const authHeader = request.headers.get('Authorization') || '';
-  let auth;
+  const path = url.pathname.startsWith(API_PREFIX) ? url.pathname.slice(API_PREFIX.length) || '/' : url.pathname;
+
   try {
-    auth = await verifyClerkJwt(authHeader.startsWith('Bearer ') ? authHeader.slice(7) : '', env, fetchImpl);
+    await verifyAccessJwt(accessToken(request), env, fetchImpl);
   } catch (err) {
-    return json(request, env, { error: 'unauthorized', detail: err.message }, 401);
+    return json({ error: 'unauthorized', detail: err.message }, 401);
   }
 
-  const owner = env.OWNER_USER_ID || (await env.LAUNCH.get('owner'));
-
-  if (url.pathname === '/claim' && request.method === 'POST') {
-    if (owner) return json(request, env, { error: owner === auth.userId ? 'already_owner' : 'already_claimed' }, 409);
-    const body = await request.json().catch(() => ({}));
-    if (!env.CLAIM_CODE || String(body.code || '') !== env.CLAIM_CODE) {
-      return json(request, env, { error: 'bad_claim_code' }, 403);
-    }
-    await env.LAUNCH.put('owner', auth.userId);
-    return json(request, env, { ok: true });
-  }
-
-  if (!owner) return json(request, env, { error: 'unclaimed' }, 403);
-  if (owner !== auth.userId) return json(request, env, { error: 'not_owner' }, 403);
-
-  if (url.pathname === '/state' && request.method === 'GET') {
+  if (path === '/state' && request.method === 'GET') {
     const [items, usage] = await Promise.all([readJson(env, 'items', []), readJson(env, 'usage', {})]);
-    return json(request, env, { items, usage });
+    return json({ items, usage });
   }
 
-  if (url.pathname === '/open' && request.method === 'POST') {
+  if (path === '/open' && request.method === 'POST') {
     const body = await request.json().catch(() => ({}));
     const id = String(body.id || '');
-    if (!id) return json(request, env, { error: 'missing id' }, 400);
+    if (!id) return json({ error: 'missing id' }, 400);
     const usage = await readJson(env, 'usage', {});
     const prev = usage[id] || { count: 0 };
     usage[id] = { last: Date.now(), count: (prev.count || 0) + 1 };
     await env.LAUNCH.put('usage', JSON.stringify(usage));
-    return json(request, env, { ok: true, usage: usage[id] });
+    return json({ ok: true, usage: usage[id] });
   }
 
-  if (url.pathname === '/items' && request.method === 'PUT') {
+  if (path === '/items' && request.method === 'PUT') {
     const body = await request.json().catch(() => ({}));
     let items;
     try {
       items = cleanItems(body.items);
     } catch (err) {
-      return json(request, env, { error: err.message }, 400);
+      return json({ error: err.message }, 400);
     }
     await env.LAUNCH.put('items', JSON.stringify(items));
-    return json(request, env, { ok: true, items });
+    return json({ ok: true, items });
   }
 
-  return json(request, env, { error: 'not found' }, 404);
+  return json({ error: 'not found' }, 404);
 }
 
 export default {
@@ -192,4 +171,4 @@ export default {
   },
 };
 
-export { handle, verifyClerkJwt, cleanItems };
+export { handle, verifyAccessJwt, cleanItems };
