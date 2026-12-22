@@ -144,3 +144,68 @@ test('worker: refuses requests that did not come through the right Access app', 
   const res = await handle(req('GET', '/state', tampered), env, {}, deps);
   assert.equal(res.status, 401);
 });
+
+test('discover: adds new repo folders, Pages repos and Worker routes once', async () => {
+  const { discover } = await loadWorker();
+  const env = {
+    CF_API_TOKEN: 't',
+    CF_ZONE_ID: 'z',
+    LAUNCH: memoryKv({ items: JSON.stringify([
+      { id: 'webcam', name: 'webcam', url: '/webcam', aliases: [] },
+      { id: 'pc', name: 'pack cracker', url: '/packcracker', aliases: [] },
+      { id: '9albums', name: '9albums', url: 'https://9albums.bensonperry.com/', aliases: [] },
+      { id: 'vellum', name: 'vellum ui', url: '/vellum-ui/design-system/', aliases: [] },
+    ]) }),
+  };
+  const responses = {
+    'https://api.github.com/repos/benson/benson.github.io/git/trees/HEAD?recursive=1': { tree: [
+      { path: 'groceries/index.html', type: 'blob' },
+      { path: 'vellum-ui/index.html', type: 'blob' },
+      { path: 'easy-cache/index.html', type: 'blob' },
+      { path: 'scripts/index.html', type: 'blob' },
+      { path: 'launch/index.html', type: 'blob' },
+      { path: 'shared/boosters/a.json', type: 'blob' },
+      { path: 'index.html', type: 'blob' },
+    ] },
+    'https://api.github.com/users/benson/repos?per_page=100&type=owner&page=1': [
+      { name: 'apt2', has_pages: true, description: 'apartment two' },
+      { name: 'packcracker', has_pages: true },
+      { name: '9albums', has_pages: true },
+      { name: 'benson.github.io', has_pages: true },
+      { name: 'secret-lib', has_pages: false },
+    ],
+    'https://api.cloudflare.com/client/v4/zones/z/workers/routes': { result: [
+      { pattern: 'bensonperry.com/webcam*' },
+      { pattern: 'bensonperry.com/launch/api/*' },
+      { pattern: 'bensonperry.com/guestbook/*' },
+      { pattern: 'api.bensonperry.com/*' },
+    ] },
+  };
+  const fakeFetch = async url => {
+    assert.ok(url in responses, 'unexpected fetch ' + url);
+    return { ok: true, json: async () => responses[url] };
+  };
+
+  let result = await discover(env, fakeFetch);
+  assert.deepEqual(result.errors, []);
+  assert.deepEqual(result.added.map(i => i.url).sort(), ['/apt2/', '/groceries/', '/guestbook']);
+  assert.equal(result.added.find(i => i.id === 'apt2').desc, 'apartment two');
+
+  // A deleted item is not added back.
+  const items = JSON.parse(env.LAUNCH.data.get('items')).filter(i => i.id !== 'apt2');
+  env.LAUNCH.data.set('items', JSON.stringify(items));
+  result = await discover(env, fakeFetch);
+  assert.deepEqual(result.added, []);
+});
+
+test('discover: one failing source does not stop the others', async () => {
+  const { discover } = await loadWorker();
+  const env = { LAUNCH: memoryKv({ items: '[]' }) };
+  const fakeFetch = async url => {
+    if (url.includes('/users/')) return { ok: false, status: 403 };
+    return { ok: true, json: async () => ({ tree: [{ path: 'abs/index.html', type: 'blob' }] }) };
+  };
+  const result = await discover(env, fakeFetch);
+  assert.deepEqual(result.added.map(i => i.url), ['/abs/']);
+  assert.equal(result.errors.length, 1);
+});

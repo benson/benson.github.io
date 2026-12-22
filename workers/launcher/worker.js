@@ -123,6 +123,146 @@ function cleanItems(input) {
   });
 }
 
+
+// ---------- discovery ----------
+//
+// Finds every page served under bensonperry.com/<path> and adds the new ones
+// to the list:
+//   1. folders in benson/benson.github.io that have an index.html
+//   2. benson's other repos with GitHub Pages (served at /<repo>/)
+//   3. Worker routes on the bensonperry.com zone (needs CF_API_TOKEN with
+//      Workers Routes read; skipped without it)
+// A path is only ever added once (KV "discovered"), so deleting an item in
+// edit mode keeps it gone.
+
+const SITE = 'https://bensonperry.com';
+const GITHUB_USER = 'benson';
+const SITE_REPO = 'benson.github.io';
+const DISCOVER_EVERY_MS = 60 * 60 * 1000;
+const SKIP_PATHS = new Set(['launch', 'api', 'cdn-cgi', 'node_modules', 'scripts', 'shared', 'workers', '.github', 'easy-cache']);
+
+function pathKey(url) {
+  try {
+    const u = new URL(url, SITE + '/');
+    if (u.hostname !== 'bensonperry.com') return u.hostname + u.pathname.replace(/\/+$/, '');
+    return u.pathname.replace(/^\/+|\/+$/g, '').toLowerCase();
+  } catch {
+    return String(url);
+  }
+}
+
+// Keys under which an existing item counts as already known: its full path,
+// its first path segment (/vellum-ui/design-system/ covers vellum-ui), and the
+// subdomain of a *.bensonperry.com link (9albums.bensonperry.com covers 9albums).
+function knownKeys(url) {
+  const keys = [pathKey(url)];
+  try {
+    const u = new URL(url, SITE + '/');
+    if (u.hostname === 'bensonperry.com') {
+      const first = u.pathname.split('/').filter(Boolean)[0];
+      if (first) keys.push(first.toLowerCase());
+    } else if (u.hostname.endsWith('.bensonperry.com')) {
+      keys.push(u.hostname.slice(0, -'.bensonperry.com'.length).toLowerCase());
+    }
+  } catch {}
+  return keys;
+}
+
+function prettyName(slug) {
+  return slug.replace(/[-_]+/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().trim();
+}
+
+async function githubJson(path, env, fetchImpl) {
+  const headers = { 'User-Agent': 'bensonperry-launcher', Accept: 'application/vnd.github+json' };
+  if (env.GITHUB_TOKEN) headers.Authorization = 'Bearer ' + env.GITHUB_TOKEN;
+  const res = await fetchImpl('https://api.github.com' + path, { headers });
+  if (!res.ok) throw new Error('github ' + path + ' -> ' + res.status);
+  return res.json();
+}
+
+async function siteRepoFolders(env, fetchImpl) {
+  const tree = await githubJson(`/repos/${GITHUB_USER}/${SITE_REPO}/git/trees/HEAD?recursive=1`, env, fetchImpl);
+  const out = [];
+  for (const entry of tree.tree || []) {
+    const m = /^([^/]+)\/index\.html$/.exec(entry.path);
+    if (m && entry.type === 'blob') out.push({ slug: m[1], source: 'repo folder' });
+  }
+  return out;
+}
+
+async function pagesRepos(env, fetchImpl) {
+  const out = [];
+  for (let page = 1; page <= 5; page++) {
+    const repos = await githubJson(`/users/${GITHUB_USER}/repos?per_page=100&type=owner&page=${page}`, env, fetchImpl);
+    for (const r of repos) {
+      if (r.has_pages && r.name.toLowerCase() !== SITE_REPO && !r.archived) {
+        out.push({ slug: r.name, desc: r.description || '', source: 'github pages' });
+      }
+    }
+    if (repos.length < 100) break;
+  }
+  return out;
+}
+
+async function workerRoutes(env, fetchImpl) {
+  if (!env.CF_API_TOKEN || !env.CF_ZONE_ID) return [];
+  const res = await fetchImpl(`https://api.cloudflare.com/client/v4/zones/${env.CF_ZONE_ID}/workers/routes`, {
+    headers: { Authorization: 'Bearer ' + env.CF_API_TOKEN },
+  });
+  if (!res.ok) throw new Error('cloudflare routes -> ' + res.status);
+  const body = await res.json();
+  const out = [];
+  for (const route of body.result || []) {
+    const m = /^bensonperry\.com\/([A-Za-z0-9._-]+)/.exec(route.pattern || '');
+    if (m) out.push({ slug: m[1], source: 'worker', noSlash: true });
+  }
+  return out;
+}
+
+async function discover(env, fetchImpl = fetch) {
+  const results = await Promise.allSettled([
+    siteRepoFolders(env, fetchImpl),
+    pagesRepos(env, fetchImpl),
+    workerRoutes(env, fetchImpl),
+  ]);
+  const errors = results.filter(r => r.status === 'rejected').map(r => String(r.reason?.message || r.reason));
+  const found = results.filter(r => r.status === 'fulfilled').flatMap(r => r.value);
+
+  const [items, discovered] = await Promise.all([readJson(env, 'items', []), readJson(env, 'discovered', null)]);
+  // The first run treats everything already in the list as known.
+  const known = new Set(discovered || []);
+  for (const it of items) for (const k of knownKeys(it.url)) known.add(k);
+  const ids = new Set(items.map(it => it.id));
+
+  const added = [];
+  for (const f of found) {
+    const key = f.slug.toLowerCase();
+    if (SKIP_PATHS.has(key) || f.slug.startsWith('.') || known.has(key)) continue;
+    known.add(key);
+    let id = key.replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'page';
+    for (let n = 2; ids.has(id); n++) id = key + '-' + n;
+    ids.add(id);
+    const item = { id, name: prettyName(f.slug), url: '/' + f.slug + (f.noSlash ? '' : '/'), aliases: [] };
+    if (f.desc) item.desc = String(f.desc).slice(0, 160);
+    items.push(item);
+    added.push(item);
+  }
+
+  const writes = [
+    env.LAUNCH.put('discovered', JSON.stringify([...known])),
+    env.LAUNCH.put('discoveredAt', String(Date.now())),
+  ];
+  if (added.length) writes.push(env.LAUNCH.put('items', JSON.stringify(items)));
+  await Promise.all(writes);
+  return { added, errors, found: found.length };
+}
+
+async function discoverIfStale(env, fetchImpl) {
+  const last = Number((await env.LAUNCH.get('discoveredAt')) || 0);
+  if (Date.now() - last < DISCOVER_EVERY_MS) return null;
+  return discover(env, fetchImpl);
+}
+
 async function handle(request, env, ctx, deps = {}) {
   const fetchImpl = deps.fetch || fetch;
   const url = new URL(request.url);
@@ -135,6 +275,9 @@ async function handle(request, env, ctx, deps = {}) {
   }
 
   if (path === '/state' && request.method === 'GET') {
+    // Looking for new pages can take a few seconds, so it runs after the
+    // response; the next load shows anything it added.
+    if (ctx && ctx.waitUntil) ctx.waitUntil(discoverIfStale(env, fetchImpl).catch(() => {}));
     const [items, usage] = await Promise.all([readJson(env, 'items', []), readJson(env, 'usage', {})]);
     return json({ items, usage });
   }
@@ -162,6 +305,12 @@ async function handle(request, env, ctx, deps = {}) {
     return json({ ok: true, items });
   }
 
+  if (path === '/discover' && request.method === 'POST') {
+    const result = await discover(env, fetchImpl);
+    const items = await readJson(env, 'items', []);
+    return json({ ok: true, ...result, items });
+  }
+
   return json({ error: 'not found' }, 404);
 }
 
@@ -169,6 +318,9 @@ export default {
   fetch(request, env, ctx) {
     return handle(request, env, ctx);
   },
+  scheduled(event, env, ctx) {
+    ctx.waitUntil(discover(env));
+  },
 };
 
-export { handle, verifyAccessJwt, cleanItems };
+export { handle, verifyAccessJwt, cleanItems, discover, pathKey };

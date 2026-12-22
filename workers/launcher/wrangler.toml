@@ -13,8 +13,18 @@ zone_name = "bensonperry.com"
 # Cloudflare Access app "launch" protecting bensonperry.com/launch
 ACCESS_TEAM_DOMAIN = "perryfamilytools.cloudflareaccess.com"
 ACCESS_AUD = "04e983b086a2f7b41a4f44f9932ff3a0c602a5b4791840089ddfd40861ee108e"
+CF_ZONE_ID = ""
 
 # KV namespace "launcher"
 [[kv_namespaces]]
 binding = "LAUNCH"
 id = "484dcffcb4394e0bb05969b524e6c2cc"
+
+# Look for new bensonperry.com pages every hour.
+[triggers]
+crons = ["17 * * * *"]
+
+# Optional secrets (wrangler secret put):
+#   CF_API_TOKEN  Workers Routes read on the bensonperry.com zone, to find
+#                 Worker-served paths like /webcam. Also set CF_ZONE_ID above.
+#   GITHUB_TOKEN  only if the public GitHub API rate limit becomes a problem
