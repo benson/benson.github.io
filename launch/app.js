@@ -225,6 +225,24 @@
     sticky('your sign-in has ended.');
   }
 
+  $('discover').addEventListener('click', async ev => {
+    const button = ev.currentTarget;
+    button.disabled = true;
+    setStatus('looking for new pages…');
+    try {
+      const body = await api('/discover', { method: 'POST' });
+      state.items = body.items || state.items;
+      saveCache();
+      render();
+      const names = (body.added || []).map(it => it.name);
+      sticky(names.length ? 'added: ' + names.join(', ') : 'no new pages found.' + (body.errors?.length ? ' (' + body.errors.join('; ') + ')' : ''));
+    } catch (err) {
+      sticky('could not look for pages: ' + err.message);
+    } finally {
+      button.disabled = false;
+    }
+  });
+
   $('sign-in').addEventListener('click', () => location.reload());
   $('sign-out').addEventListener('click', () => {
     try { localStorage.removeItem(CACHE_KEY); } catch {}
