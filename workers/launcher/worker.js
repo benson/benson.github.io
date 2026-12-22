@@ -139,7 +139,7 @@ const SITE = 'https://bensonperry.com';
 const GITHUB_USER = 'benson';
 const SITE_REPO = 'benson.github.io';
 const DISCOVER_EVERY_MS = 60 * 60 * 1000;
-const SKIP_PATHS = new Set(['launch', 'api', 'cdn-cgi', 'node_modules', 'scripts', 'shared', 'workers', '.github']);
+const SKIP_PATHS = new Set(['launch', 'api', 'cdn-cgi', 'node_modules', 'scripts', 'shared', 'workers', '.github', 'easy-cache']);
 
 function pathKey(url) {
   try {
@@ -149,6 +149,23 @@ function pathKey(url) {
   } catch {
     return String(url);
   }
+}
+
+// Keys under which an existing item counts as already known: its full path,
+// its first path segment (/vellum-ui/design-system/ covers vellum-ui), and the
+// subdomain of a *.bensonperry.com link (9albums.bensonperry.com covers 9albums).
+function knownKeys(url) {
+  const keys = [pathKey(url)];
+  try {
+    const u = new URL(url, SITE + '/');
+    if (u.hostname === 'bensonperry.com') {
+      const first = u.pathname.split('/').filter(Boolean)[0];
+      if (first) keys.push(first.toLowerCase());
+    } else if (u.hostname.endsWith('.bensonperry.com')) {
+      keys.push(u.hostname.slice(0, -'.bensonperry.com'.length).toLowerCase());
+    }
+  } catch {}
+  return keys;
 }
 
 function prettyName(slug) {
@@ -213,8 +230,8 @@ async function discover(env, fetchImpl = fetch) {
 
   const [items, discovered] = await Promise.all([readJson(env, 'items', []), readJson(env, 'discovered', null)]);
   // The first run treats everything already in the list as known.
-  const known = new Set(discovered || items.map(it => pathKey(it.url)));
-  for (const it of items) known.add(pathKey(it.url));
+  const known = new Set(discovered || []);
+  for (const it of items) for (const k of knownKeys(it.url)) known.add(k);
   const ids = new Set(items.map(it => it.id));
 
   const added = [];

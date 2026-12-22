@@ -153,11 +153,15 @@ test('discover: adds new repo folders, Pages repos and Worker routes once', asyn
     LAUNCH: memoryKv({ items: JSON.stringify([
       { id: 'webcam', name: 'webcam', url: '/webcam', aliases: [] },
       { id: 'pc', name: 'pack cracker', url: '/packcracker', aliases: [] },
+      { id: '9albums', name: '9albums', url: 'https://9albums.bensonperry.com/', aliases: [] },
+      { id: 'vellum', name: 'vellum ui', url: '/vellum-ui/design-system/', aliases: [] },
     ]) }),
   };
   const responses = {
     'https://api.github.com/repos/benson/benson.github.io/git/trees/HEAD?recursive=1': { tree: [
       { path: 'groceries/index.html', type: 'blob' },
+      { path: 'vellum-ui/index.html', type: 'blob' },
+      { path: 'easy-cache/index.html', type: 'blob' },
       { path: 'scripts/index.html', type: 'blob' },
       { path: 'launch/index.html', type: 'blob' },
       { path: 'shared/boosters/a.json', type: 'blob' },
@@ -166,6 +170,7 @@ test('discover: adds new repo folders, Pages repos and Worker routes once', asyn
     'https://api.github.com/users/benson/repos?per_page=100&type=owner&page=1': [
       { name: 'apt2', has_pages: true, description: 'apartment two' },
       { name: 'packcracker', has_pages: true },
+      { name: '9albums', has_pages: true },
       { name: 'benson.github.io', has_pages: true },
       { name: 'secret-lib', has_pages: false },
     ],
