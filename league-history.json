@@ -1,35 +1,6 @@
 {
-  "blurb": "played 2 aram mayhem games in the last week, went 1-1",
-  "recent": [
-    {
-      "gameId": "5701152529",
-      "startedAt": 1797626878100,
-      "queueId": 2400,
-      "gameMode": "KIWI",
-      "queue": "aram mayhem",
-      "champion": "Karma",
-      "win": false,
-      "kills": 12,
-      "deaths": 18,
-      "assists": 37,
-      "damage": 57651,
-      "minutes": 22
-    },
-    {
-      "gameId": "5701139437",
-      "startedAt": 1797625340915,
-      "queueId": 2400,
-      "gameMode": "KIWI",
-      "queue": "aram mayhem",
-      "champion": "Jax",
-      "win": true,
-      "kills": 7,
-      "deaths": 15,
-      "assists": 22,
-      "damage": 17230,
-      "minutes": 16
-    }
-  ],
+  "blurb": "no games this week",
+  "recent": [],
   "ddragonVersion": "16.24.1",
-  "date": "2026-12-25"
+  "date": "2026-12-26"
 }
